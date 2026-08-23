@@ -185,7 +185,7 @@ describe("ContactModal", () => {
     expect(locationInput).toHaveValue("Atlanta, GA");
   });
 
-  it("limits other contact information to two items", async () => {
+  it("uses Enter to separate other contact items", async () => {
     const user = userEvent.setup();
 
     render(
@@ -204,11 +204,52 @@ describe("ContactModal", () => {
 
     expect(otherField).toHaveValue("First item\nSecond item");
 
-    expect(screen.getByText("2/2")).toBeInTheDocument();
+    expect(screen.getByText(/2 of 2/i)).toBeInTheDocument();
+  });
 
-    await user.type(otherField, "\nThird item");
+  it("uses a comma to separate other contact items", async () => {
+    const user = userEvent.setup();
 
-    expect(otherField).toHaveValue("First item\nSecond itemThird item");
+    render(
+      <ContactModal
+        contact={createContact({
+          other: [],
+        })}
+        onClose={vi.fn()}
+        onApply={vi.fn()}
+      />
+    );
+
+    const otherField = screen.getByLabelText(/other contact information/i);
+
+    await user.type(otherField, "U.S. Citizen,Clearance eligible");
+
+    expect(otherField).toHaveValue("U.S. Citizen\nClearance eligible");
+  });
+
+  it("limits pasted other contact information to two items", () => {
+    render(
+      <ContactModal
+        contact={createContact({
+          other: [],
+        })}
+        onClose={vi.fn()}
+        onApply={vi.fn()}
+      />
+    );
+
+    const otherField = screen.getByLabelText(/other contact information/i);
+
+    fireEvent.change(otherField, {
+      target: {
+        name: "other",
+        value: "First item\nSecond item\nThird item",
+      },
+    });
+
+    expect(otherField).toHaveValue("First item\nSecond item");
+
+    expect(screen.getByText(/2 of 2/i)).toBeInTheDocument();
   });
 
   it("prevents creating a third other-contact line", async () => {
@@ -254,6 +295,28 @@ describe("ContactModal", () => {
     await user.type(otherField, "a".repeat(60));
 
     expect(otherField.value).toHaveLength(50);
+
+    expect(screen.getByText("50/50")).toBeInTheDocument();
+  });
+
+  it("shows a live character count for the current item", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ContactModal
+        contact={createContact({
+          other: [],
+        })}
+        onClose={vi.fn()}
+        onApply={vi.fn()}
+      />
+    );
+
+    const otherField = screen.getByLabelText(/other contact information/i);
+
+    await user.type(otherField, "Citizen");
+
+    expect(screen.getByText("7/50")).toBeInTheDocument();
   });
 
   it("closes when Cancel is clicked", async () => {
@@ -362,5 +425,7 @@ describe("ContactModal", () => {
     expect(screen.getByLabelText(/email/i)).toHaveValue("");
 
     expect(screen.getByLabelText(/other contact information/i)).toHaveValue("");
+
+    expect(screen.getByText("0/50")).toBeInTheDocument();
   });
 });

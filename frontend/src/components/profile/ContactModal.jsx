@@ -26,21 +26,25 @@ const CONTACT_FIELDS = [
     key: "linkedin",
     label: "LinkedIn",
     placeholder: "linkedin.com/in/username",
+    type: "text",
   },
   {
     key: "github",
     label: "GitHub",
     placeholder: "github.com/username",
+    type: "text",
   },
   {
     key: "website",
     label: "Website",
     placeholder: "yourwebsite.com",
+    type: "text",
   },
   {
     key: "portfolio",
     label: "Portfolio",
     placeholder: "portfolio.example.com",
+    type: "text",
   },
 ];
 
@@ -62,10 +66,20 @@ function normalizeLocation(value) {
 
 function normalizeOtherDraft(value) {
   return value
+    .replace(/,/g, "\n")
     .split("\n")
     .slice(0, OTHER_MAX_ITEMS)
     .map((item) => item.slice(0, OTHER_ITEM_MAX_LENGTH))
     .join("\n");
+}
+
+function splitOtherItems(value) {
+  return value
+    .split(/[\n,]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .slice(0, OTHER_MAX_ITEMS)
+    .map((item) => item.slice(0, OTHER_ITEM_MAX_LENGTH));
 }
 
 function createDraft(contact) {
@@ -92,6 +106,8 @@ function createDraft(contact) {
     other: Array.isArray(source.other)
       ? source.other
           .filter((item) => typeof item === "string")
+          .map((item) => item.trim())
+          .filter(Boolean)
           .slice(0, OTHER_MAX_ITEMS)
           .map((item) => item.slice(0, OTHER_ITEM_MAX_LENGTH))
           .join("\n")
@@ -178,6 +194,20 @@ function ContactModal({ contact, onClose, onApply }) {
     }));
   }
 
+  function handleOtherKeyDown(event) {
+    if (event.key !== "Enter" && event.key !== ",") {
+      return;
+    }
+
+    const itemCount = draft.other
+      .split("\n")
+      .filter((item) => item.trim().length > 0).length;
+
+    if (itemCount >= OTHER_MAX_ITEMS) {
+      event.preventDefault();
+    }
+  }
+
   function handleLocationSelect(suggestion) {
     setDraft((currentDraft) => ({
       ...currentDraft,
@@ -212,11 +242,7 @@ function ContactModal({ contact, onClose, onApply }) {
 
       portfolio: draft.portfolio.trim(),
 
-      other: draft.other
-        .split("\n")
-        .map((item) => item.trim())
-        .filter(Boolean)
-        .slice(0, OTHER_MAX_ITEMS),
+      other: splitOtherItems(draft.other),
     };
 
     setIsSaving(true);
@@ -236,7 +262,14 @@ function ContactModal({ contact, onClose, onApply }) {
 
   const otherItemsUsed = draft.other
     .split("\n")
-    .filter((item) => item.length > 0).length;
+    .filter((item) => item.trim().length > 0).length;
+
+  const currentOtherItem = draft.other.split("\n").at(-1) ?? "";
+
+  const currentOtherCharacterCount = Math.min(
+    currentOtherItem.length,
+    OTHER_ITEM_MAX_LENGTH
+  );
 
   return (
     <div className="contact-modal-overlay" onMouseDown={handleOverlayMouseDown}>
@@ -348,26 +381,43 @@ function ContactModal({ contact, onClose, onApply }) {
             ))}
           </div>
 
-          <label className="contact-modal-field contact-modal-other">
+          <div className="contact-modal-other">
             <div className="contact-modal-field-heading">
-              <span>Other contact information</span>
+              <div>
+                <span>Other contact information</span>
 
-              <small>
-                {otherItemsUsed}/{OTHER_MAX_ITEMS}
-              </small>
+                <p>
+                  Add up to two short resume details, such as &ldquo;U.S.
+                  Citizen&rdquo; or &ldquo;Clearance eligible&rdquo;. Press
+                  Enter or type a comma to start the next detail.
+                </p>
+              </div>
+
+              <span className="contact-modal-item-count">
+                {otherItemsUsed} of {OTHER_MAX_ITEMS}
+              </span>
             </div>
 
-            <textarea
-              name="other"
-              value={draft.other}
-              onChange={handleFieldChange}
-              rows={2}
-              placeholder={"U.S. Citizen\nClearance eligible"}
-              disabled={isSaving}
-            />
+            <div className="contact-modal-other-control">
+              <textarea
+                name="other"
+                aria-label="Other contact information"
+                value={draft.other}
+                onChange={handleFieldChange}
+                onKeyDown={handleOtherKeyDown}
+                rows={3}
+                placeholder={"U.S. Citizen\nClearance eligible"}
+                disabled={isSaving}
+              />
 
-            <small>Up to 2 short items, 50 characters each.</small>
-          </label>
+              <span
+                className="contact-modal-character-count"
+                aria-live="polite"
+              >
+                {currentOtherCharacterCount}/{OTHER_ITEM_MAX_LENGTH}
+              </span>
+            </div>
+          </div>
 
           <div className="contact-modal-footer">
             <button
