@@ -60,7 +60,9 @@
   box-shadow: var(--shadow-small);
 
   display: flex;
+
   align-items: center;
+
   justify-content: space-between;
 
   gap: 18px;
@@ -76,6 +78,7 @@
   color: var(--text-strong);
 
   font-size: 0.94rem;
+
   font-weight: 850;
 }
 
@@ -93,6 +96,7 @@
   flex: 0 0 auto;
 
   display: flex;
+
   align-items: center;
 
   gap: 10px;
@@ -110,6 +114,7 @@
   color: var(--olive-dark);
 
   font-size: 0.72rem;
+
   font-weight: 800;
 }
 
@@ -131,6 +136,7 @@
   overflow-x: auto;
 }
 
+.resume-generator-fit-guidance,
 .resume-generator-adjustment,
 .resume-generator-page-warning {
   width: min(8.5in, 100%);
@@ -146,6 +152,24 @@
   line-height: 1.55;
 }
 
+.resume-generator-fit-guidance {
+  border: 1px solid rgba(97, 116, 61, 0.14);
+
+  background: rgba(255, 255, 255, 0.92);
+
+  display: grid;
+
+  gap: 4px;
+}
+
+.resume-generator-fit-guidance strong {
+  color: var(--text-strong);
+}
+
+.resume-generator-fit-guidance span {
+  color: var(--text-soft);
+}
+
 .resume-generator-adjustment {
   border: 1px solid rgba(97, 116, 61, 0.18);
 
@@ -154,6 +178,14 @@
 
 .resume-generator-adjustment strong {
   color: var(--olive-dark);
+}
+
+.resume-generator-adjustment-copy {
+  margin: 8px 0 0;
+
+  color: var(--text-strong);
+
+  font-weight: 700;
 }
 
 .resume-generator-adjustment ul {

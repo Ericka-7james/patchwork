@@ -1,13 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
 import { render, screen, waitFor } from "@testing-library/react";
+
 import userEvent from "@testing-library/user-event";
+
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+
 import ResumeGenerator from "../../pages/ResumeGenerator";
 
 const { useAuthMock, getResumeByUserIdMock, harvardResumeMock } = vi.hoisted(
   () => ({
     useAuthMock: vi.fn(),
+
     getResumeByUserIdMock: vi.fn(),
+
     harvardResumeMock: vi.fn(),
   })
 );
@@ -28,12 +34,15 @@ vi.mock("../../content/pages/resumeGeneratorContent", () => ({
   RESUME_GENERATOR_CONTENT: {
     intro: {
       eyebrow: "Resume generator",
+
       heading: "Build your updated resume",
+
       description: "Preview your resume using a professional template.",
     },
 
     template: {
       name: "Harvard Resume",
+
       description: "A clean Harvard-style resume format.",
     },
 
@@ -47,12 +56,15 @@ vi.mock("../../content/pages/resumeGeneratorContent", () => ({
 
     errors: {
       missingResume: "Your parsed resume could not be found.",
+
       loadFallback: "Unable to load your resume. Please try again.",
+
       logoutFallback: "Unable to log out. Please try again.",
     },
 
     routes: {
       login: "/login",
+
       profile: "/profile",
     },
   },
@@ -66,9 +78,26 @@ function mockAuthenticatedUser(overrides = {}) {
 
     profile: {
       first_name: "Ericka",
+
+      location: "Atlanta, GA",
+
+      resume_email: "resume@example.com",
+
+      resume_phone: "4045551111",
+
+      linkedin: "linkedin.com/in/patchuser",
+
+      github: "github.com/patchuser",
+
+      website: "patchwork.dev",
+
+      portfolio: "portfolio.patchwork.dev",
+
+      contact_other: ["U.S. Citizen"],
     },
 
     hasResume: true,
+
     signOut: vi.fn(),
 
     ...overrides,
@@ -92,17 +121,22 @@ function renderResumeGenerator() {
 function createResume() {
   return {
     id: "resume-123",
+
     user_id: "user-123",
+
     original_filename: "software-resume.pdf",
 
     parsed_data: {
       contact: {
         name: "Ericka James",
+
         email: "ericka@example.com",
       },
 
       skills: ["React", "Python"],
+
       work_experience: [],
+
       education: [],
     },
   };
@@ -111,7 +145,9 @@ function createResume() {
 describe("ResumeGenerator", () => {
   beforeEach(() => {
     useAuthMock.mockReset();
+
     getResumeByUserIdMock.mockReset();
+
     harvardResumeMock.mockReset();
 
     mockAuthenticatedUser();
@@ -153,6 +189,7 @@ describe("ResumeGenerator", () => {
     expect(
       await screen.findByRole("heading", {
         level: 1,
+
         name: /build your updated resume/i,
       })
     ).toBeInTheDocument();
@@ -164,7 +201,7 @@ describe("ResumeGenerator", () => {
     );
   });
 
-  it("passes parsed resume data to HarvardResume", async () => {
+  it("passes parsed resume data and profile contact to HarvardResume", async () => {
     const resume = createResume();
 
     getResumeByUserIdMock.mockResolvedValue(resume);
@@ -177,6 +214,24 @@ describe("ResumeGenerator", () => {
       harvardResumeMock.mock.calls[harvardResumeMock.mock.calls.length - 1];
 
     expect(lastCall[0].parsedData).toEqual(resume.parsed_data);
+
+    expect(lastCall[0].profileContact).toEqual({
+      location: "Atlanta, GA",
+
+      email: "resume@example.com",
+
+      phone: "4045551111",
+
+      linkedin: "linkedin.com/in/patchuser",
+
+      github: "github.com/patchuser",
+
+      website: "patchwork.dev",
+
+      portfolio: "portfolio.patchwork.dev",
+
+      other: ["U.S. Citizen"],
+    });
 
     expect(lastCall[0].onFitChange).toEqual(expect.any(Function));
   });
@@ -216,6 +271,7 @@ describe("ResumeGenerator", () => {
   it("shows an error when parsed resume data is missing", async () => {
     getResumeByUserIdMock.mockResolvedValue({
       id: "resume-123",
+
       parsed_data: null,
     });
 
@@ -250,7 +306,7 @@ describe("ResumeGenerator", () => {
     );
   });
 
-  it("shows removed skill category details when the resume is adjusted", async () => {
+  it("shows the exact skill categories hidden by automatic fitting", async () => {
     const user = userEvent.setup();
 
     getResumeByUserIdMock.mockResolvedValue(createResume());
@@ -264,10 +320,25 @@ describe("ResumeGenerator", () => {
           onClick={() =>
             onFitChange({
               fits: true,
-              pageCount: 2,
-              removedSkills: 2,
-              removedProjects: 0,
-              removedExperienceBullets: 0,
+
+              pageCount: 1,
+
+              lastPageFillRatio: 0.9,
+
+              layoutMode: "one-page",
+
+              autoFitReason: "sparse-two-page",
+
+              removedSkillCategories: [
+                "Business Tools",
+                "Engineering Practices",
+              ],
+
+              removedProjectItems: [],
+
+              reducedExperienceBullets: [],
+
+              hiddenExperiences: [],
             })
           }
         >
@@ -285,19 +356,23 @@ describe("ResumeGenerator", () => {
     );
 
     expect(
-      screen.getByText(/resume adjusted for a professional two-page layout/i)
+      screen.getByText(/patchwork tightened this resume to improve page fit/i)
     ).toBeInTheDocument();
 
     expect(
-      screen.getByText(/2 lower-priority skill categories were removed/i)
+      screen.getByText(/skill category: business tools/i)
     ).toBeInTheDocument();
 
     expect(
-      screen.getByText(/original uploaded resume was not changed/i)
+      screen.getByText(/skill category: engineering practices/i)
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText(/profile information was not deleted/i)
     ).toBeInTheDocument();
   });
 
-  it("uses singular wording when one skill category is removed", async () => {
+  it("shows the exact project hidden by automatic fitting", async () => {
     const user = userEvent.setup();
 
     getResumeByUserIdMock.mockResolvedValue(createResume());
@@ -308,45 +383,28 @@ describe("ResumeGenerator", () => {
         onClick={() =>
           onFitChange({
             fits: true,
-            pageCount: 2,
-            removedSkills: 1,
-            removedProjects: 0,
-            removedExperienceBullets: 0,
-          })
-        }
-      >
-        Report fit
-      </button>
-    ));
 
-    renderResumeGenerator();
-
-    await user.click(
-      await screen.findByRole("button", {
-        name: /report fit/i,
-      })
-    );
-
-    expect(
-      screen.getByText(/1 lower-priority skill category was removed/i)
-    ).toBeInTheDocument();
-  });
-
-  it("shows removed projects when projects are reduced", async () => {
-    const user = userEvent.setup();
-
-    getResumeByUserIdMock.mockResolvedValue(createResume());
-
-    harvardResumeMock.mockImplementation(({ onFitChange }) => (
-      <button
-        type="button"
-        onClick={() =>
-          onFitChange({
-            fits: true,
             pageCount: 1,
-            removedSkills: 0,
-            removedProjects: 1,
-            removedExperienceBullets: 0,
+
+            lastPageFillRatio: 0.9,
+
+            layoutMode: "one-page",
+
+            autoFitReason: "sparse-two-page",
+
+            removedSkillCategories: [],
+
+            removedProjectItems: [
+              {
+                heading: "Early Bloom",
+
+                dates: "2026",
+              },
+            ],
+
+            reducedExperienceBullets: [],
+
+            hiddenExperiences: [],
           })
         }
       >
@@ -362,12 +420,10 @@ describe("ResumeGenerator", () => {
       })
     );
 
-    expect(
-      screen.getByText(/1 lower-priority project was removed/i)
-    ).toBeInTheDocument();
+    expect(screen.getByText(/project: early bloom/i)).toBeInTheDocument();
   });
 
-  it("shows removed experience bullets when necessary", async () => {
+  it("shows the exact experience whose bullets were reduced", async () => {
     const user = userEvent.setup();
 
     getResumeByUserIdMock.mockResolvedValue(createResume());
@@ -378,10 +434,36 @@ describe("ResumeGenerator", () => {
         onClick={() =>
           onFitChange({
             fits: true,
-            pageCount: 2,
-            removedSkills: 3,
-            removedProjects: 1,
-            removedExperienceBullets: 2,
+
+            pageCount: 1,
+
+            lastPageFillRatio: 0.9,
+
+            layoutMode: "one-page",
+
+            autoFitReason: "sparse-two-page",
+
+            removedSkillCategories: [],
+
+            removedProjectItems: [],
+
+            reducedExperienceBullets: [
+              {
+                heading: "JPMorgan Chase & Co — Software Engineer",
+
+                dates: "Feb 2025 – Nov 2025",
+
+                originalCount: 5,
+
+                visibleCount: 3,
+
+                removedCount: 2,
+
+                hiddenBullets: ["Older bullet one", "Older bullet two"],
+              },
+            ],
+
+            hiddenExperiences: [],
           })
         }
       >
@@ -398,7 +480,264 @@ describe("ResumeGenerator", () => {
     );
 
     expect(
-      screen.getByText(/2 experience bullets were removed/i)
+      screen.getByText(
+        /2 bullets from jpmorgan chase & co — software engineer/i
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("shows the oldest experience hidden to prevent a third page", async () => {
+    const user = userEvent.setup();
+
+    getResumeByUserIdMock.mockResolvedValue(createResume());
+
+    harvardResumeMock.mockImplementation(({ onFitChange }) => (
+      <button
+        type="button"
+        onClick={() =>
+          onFitChange({
+            fits: true,
+
+            pageCount: 2,
+
+            lastPageFillRatio: 0.72,
+
+            layoutMode: "two-page-healthy",
+
+            autoFitReason: "overflow",
+
+            removedSkillCategories: [],
+
+            removedProjectItems: [],
+
+            reducedExperienceBullets: [],
+
+            hiddenExperiences: [
+              {
+                heading: "Campus Assistant",
+
+                dates: "Aug 2022 – May 2023",
+              },
+            ],
+          })
+        }
+      >
+        Report fit
+      </button>
+    ));
+
+    renderResumeGenerator();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: /report fit/i,
+      })
+    );
+
+    expect(
+      screen.getByText(
+        /patchwork shortened this resume to stay within two pages/i
+      )
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText(/experience: campus assistant \(aug 2022 – may 2023\)/i)
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText(/starts with the oldest experience/i)
+    ).toBeInTheDocument();
+  });
+
+  it("recognizes a healthy second page at sixty percent or more", async () => {
+    const user = userEvent.setup();
+
+    getResumeByUserIdMock.mockResolvedValue(createResume());
+
+    harvardResumeMock.mockImplementation(({ onFitChange }) => (
+      <button
+        type="button"
+        onClick={() =>
+          onFitChange({
+            fits: true,
+
+            pageCount: 2,
+
+            lastPageFillRatio: 0.72,
+
+            layoutMode: "two-page-healthy",
+
+            removedSkillCategories: [],
+
+            removedProjectItems: [],
+
+            reducedExperienceBullets: [],
+
+            hiddenExperiences: [],
+          })
+        }
+      >
+        Report fit
+      </button>
+    ));
+
+    renderResumeGenerator();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: /report fit/i,
+      })
+    );
+
+    expect(screen.getByText(/uses the second page well/i)).toBeInTheDocument();
+
+    expect(screen.getByText(/72% full/i)).toBeInTheDocument();
+  });
+
+  it("suggests adding content when page two is between fifty and sixty percent full", async () => {
+    const user = userEvent.setup();
+
+    getResumeByUserIdMock.mockResolvedValue(createResume());
+
+    harvardResumeMock.mockImplementation(({ onFitChange }) => (
+      <button
+        type="button"
+        onClick={() =>
+          onFitChange({
+            fits: true,
+
+            pageCount: 2,
+
+            lastPageFillRatio: 0.55,
+
+            layoutMode: "two-page-add-content",
+
+            removedSkillCategories: [],
+
+            removedProjectItems: [],
+
+            reducedExperienceBullets: [],
+
+            hiddenExperiences: [],
+          })
+        }
+      >
+        Report fit
+      </button>
+    ));
+
+    renderResumeGenerator();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: /report fit/i,
+      })
+    );
+
+    expect(
+      screen.getByText(/second page has room to grow/i)
+    ).toBeInTheDocument();
+
+    expect(screen.getByText(/55% full/i)).toBeInTheDocument();
+  });
+
+  it("suggests manual tightening when page two is between twenty-five and fifty percent full", async () => {
+    const user = userEvent.setup();
+
+    getResumeByUserIdMock.mockResolvedValue(createResume());
+
+    harvardResumeMock.mockImplementation(({ onFitChange }) => (
+      <button
+        type="button"
+        onClick={() =>
+          onFitChange({
+            fits: true,
+
+            pageCount: 2,
+
+            lastPageFillRatio: 0.38,
+
+            layoutMode: "two-page-light",
+
+            removedSkillCategories: [],
+
+            removedProjectItems: [],
+
+            reducedExperienceBullets: [],
+
+            hiddenExperiences: [],
+          })
+        }
+      >
+        Report fit
+      </button>
+    ));
+
+    renderResumeGenerator();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: /report fit/i,
+      })
+    );
+
+    expect(
+      screen.getByText(/second page is fairly light/i)
+    ).toBeInTheDocument();
+
+    expect(screen.getByText(/38% full/i)).toBeInTheDocument();
+  });
+
+  it("explains when a sparse second page cannot safely become one page", async () => {
+    const user = userEvent.setup();
+
+    getResumeByUserIdMock.mockResolvedValue(createResume());
+
+    harvardResumeMock.mockImplementation(({ onFitChange }) => (
+      <button
+        type="button"
+        onClick={() =>
+          onFitChange({
+            fits: true,
+
+            pageCount: 2,
+
+            lastPageFillRatio: 0.18,
+
+            layoutMode: "two-page-sparse-required",
+
+            autoFitReason: "sparse-two-page",
+
+            removedSkillCategories: [],
+
+            removedProjectItems: [],
+
+            reducedExperienceBullets: [],
+
+            hiddenExperiences: [],
+          })
+        }
+      >
+        Report fit
+      </button>
+    ));
+
+    renderResumeGenerator();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: /report fit/i,
+      })
+    );
+
+    expect(
+      screen.getByText(/tried to tighten this sparse second page/i)
+    ).toBeInTheDocument();
+
+    expect(
+      screen.getByText(
+        /three skill categories, one project, and three bullets per experience/i
+      )
     ).toBeInTheDocument();
   });
 
@@ -413,10 +752,22 @@ describe("ResumeGenerator", () => {
         onClick={() =>
           onFitChange({
             fits: false,
+
             pageCount: 2,
-            removedSkills: 0,
-            removedProjects: 0,
-            removedExperienceBullets: 0,
+
+            lastPageFillRatio: 1,
+
+            layoutMode: "overflow",
+
+            autoFitReason: "overflow",
+
+            removedSkillCategories: [],
+
+            removedProjectItems: [],
+
+            reducedExperienceBullets: [],
+
+            hiddenExperiences: [],
           })
         }
       >

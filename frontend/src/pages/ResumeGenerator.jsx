@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import Header from "../components/Header";
+
 import Footer from "../components/Footer";
 
 import HarvardResume from "../components/resume/HarvardResume";
@@ -40,12 +41,19 @@ function ResumeGenerator() {
   const profileContact = useMemo(
     () => ({
       location: profile?.location ?? "",
+
       email: profile?.resume_email ?? "",
+
       phone: profile?.resume_phone ?? "",
+
       linkedin: profile?.linkedin ?? "",
+
       github: profile?.github ?? "",
+
       website: profile?.website ?? "",
+
       portfolio: profile?.portfolio ?? "",
+
       other: Array.isArray(profile?.contact_other) ? profile.contact_other : [],
     }),
     [profile]
@@ -123,9 +131,15 @@ function ResumeGenerator() {
 
   const removedContent =
     fitReport &&
-    (fitReport.removedSkills > 0 ||
-      fitReport.removedProjects > 0 ||
-      fitReport.removedExperienceBullets > 0);
+    (fitReport.removedSkillCategories?.length > 0 ||
+      fitReport.removedProjectItems?.length > 0 ||
+      fitReport.reducedExperienceBullets?.length > 0 ||
+      fitReport.hiddenExperiences?.length > 0);
+
+  const secondPagePercentage =
+    fitReport?.pageCount === 2
+      ? Math.round((fitReport.lastPageFillRatio ?? 0) * 100)
+      : 0;
 
   return (
     <div className="site-shell">
@@ -195,46 +209,111 @@ function ResumeGenerator() {
               />
             </div>
 
+            {fitReport?.layoutMode === "two-page-healthy" && (
+              <div className="resume-generator-fit-guidance" role="status">
+                <strong>Your two-page resume uses the second page well.</strong>
+
+                <span>
+                  Page two is about {secondPagePercentage}% full, so the
+                  two-page layout has a healthy amount of content.
+                </span>
+              </div>
+            )}
+
+            {fitReport?.layoutMode === "two-page-add-content" && (
+              <div className="resume-generator-fit-guidance" role="status">
+                <strong>Your second page has room to grow.</strong>
+
+                <span>
+                  It is about {secondPagePercentage}% full. If you have another
+                  meaningful project, certification, leadership role, or
+                  relevant section, consider adding it.
+                </span>
+              </div>
+            )}
+
+            {fitReport?.layoutMode === "two-page-light" && (
+              <div className="resume-generator-fit-guidance" role="status">
+                <strong>Your second page is fairly light.</strong>
+
+                <span>
+                  It is about {secondPagePercentage}% full. Consider hiding a
+                  lower-priority experience or reducing bullet points if you
+                  want to create a stronger one-page resume.
+                </span>
+              </div>
+            )}
+
+            {fitReport?.layoutMode === "two-page-sparse-required" && (
+              <div className="resume-generator-fit-guidance" role="status">
+                <strong>
+                  PatchWork tried to tighten this sparse second page.
+                </strong>
+
+                <span>
+                  Keeping at least three skill categories, one project, and
+                  three bullets per experience still requires two pages.
+                </span>
+              </div>
+            )}
+
             {removedContent && (
               <div className="resume-generator-adjustment" role="status">
                 <strong>
-                  Resume adjusted for a professional{" "}
-                  {fitReport.pageCount === 1 ? "one-page" : "two-page"} layout.
+                  {fitReport.autoFitReason === "overflow"
+                    ? "PatchWork shortened this resume to stay within two pages."
+                    : "PatchWork tightened this resume to improve page fit."}
                 </strong>
 
+                <p className="resume-generator-adjustment-copy">
+                  Hidden from this generated resume:
+                </p>
+
                 <ul>
-                  {fitReport.removedSkills > 0 && (
-                    <li>
-                      {fitReport.removedSkills} lower-priority skill{" "}
-                      {fitReport.removedSkills === 1
-                        ? "category was"
-                        : "categories were"}{" "}
-                      removed from the generated resume.
+                  {fitReport.removedSkillCategories?.map((category) => (
+                    <li key={`skill-${category}`}>
+                      Skill category: {category}
                     </li>
+                  ))}
+
+                  {fitReport.removedProjectItems?.map((project, index) => (
+                    <li key={`project-${project.heading}-${index}`}>
+                      Project: {project.heading || "Untitled project"}
+                    </li>
+                  ))}
+
+                  {fitReport.reducedExperienceBullets?.map(
+                    (experienceItem, index) => (
+                      <li key={`bullets-${experienceItem.heading}-${index}`}>
+                        {experienceItem.removedCount}{" "}
+                        {experienceItem.removedCount === 1
+                          ? "bullet"
+                          : "bullets"}{" "}
+                        from {experienceItem.heading || "an experience"}
+                      </li>
+                    )
                   )}
 
-                  {fitReport.removedProjects > 0 && (
-                    <li>
-                      {fitReport.removedProjects} lower-priority{" "}
-                      {fitReport.removedProjects === 1
-                        ? "project was"
-                        : "projects were"}{" "}
-                      removed from the generated resume.
+                  {fitReport.hiddenExperiences?.map((experienceItem, index) => (
+                    <li key={`experience-${experienceItem.heading}-${index}`}>
+                      Experience:{" "}
+                      {experienceItem.heading || "Untitled experience"}
+                      {experienceItem.dates ? ` (${experienceItem.dates})` : ""}
                     </li>
-                  )}
-
-                  {fitReport.removedExperienceBullets > 0 && (
-                    <li>
-                      {fitReport.removedExperienceBullets} experience{" "}
-                      {fitReport.removedExperienceBullets === 1
-                        ? "bullet was"
-                        : "bullets were"}{" "}
-                      removed after skills and projects were reduced.
-                    </li>
-                  )}
+                  ))}
                 </ul>
 
-                <p>Your original uploaded resume was not changed.</p>
+                {fitReport.hiddenExperiences?.length > 0 && (
+                  <p>
+                    When an entire experience must be hidden to prevent a third
+                    page, PatchWork starts with the oldest experience.
+                  </p>
+                )}
+
+                <p>
+                  Your Profile information was not deleted. These items are only
+                  hidden from this generated resume.
+                </p>
               </div>
             )}
 
