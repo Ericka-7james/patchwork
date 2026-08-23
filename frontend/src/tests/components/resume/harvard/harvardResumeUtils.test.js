@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import {
   cleanText,
   cleanTextArray,
@@ -15,6 +16,7 @@ import {
   normalizeProjects,
   normalizeSkillEntries,
   packBlocks,
+  splitHeadingDates,
 } from "../../../../components/resume/harvard/harvardResumeUtils";
 
 describe("harvardResumeUtils", () => {
@@ -46,28 +48,77 @@ describe("harvardResumeUtils", () => {
     });
   });
 
+  describe("heading date extraction", () => {
+    it("separates a trailing month and year date range", () => {
+      expect(
+        splitHeadingDates(
+          "JPMorgan Chase & Co — Software Engineer Feb 2025 – Nov 2025"
+        )
+      ).toEqual({
+        heading: "JPMorgan Chase & Co — Software Engineer",
+        dates: "Feb 2025 – Nov 2025",
+      });
+    });
+
+    it("separates a trailing date range ending in Present", () => {
+      expect(
+        splitHeadingDates("PatchWork — Founder Aug 2026 – Present")
+      ).toEqual({
+        heading: "PatchWork — Founder",
+        dates: "Aug 2026 – Present",
+      });
+    });
+
+    it("keeps headings without a trailing date range unchanged", () => {
+      expect(splitHeadingDates("PatchWork — Software Engineer")).toEqual({
+        heading: "PatchWork — Software Engineer",
+        dates: "",
+      });
+    });
+
+    it("handles empty heading values", () => {
+      expect(splitHeadingDates("")).toEqual({
+        heading: "",
+        dates: "",
+      });
+
+      expect(splitHeadingDates(null)).toEqual({
+        heading: "",
+        dates: "",
+      });
+    });
+  });
+
   describe("contact normalization", () => {
-    it("returns cleaned contact values", () => {
+    it("returns cleaned contact values in resume order", () => {
       expect(
         getContactItems({
           other: [" U.S. Citizen "],
           location: " Atlanta, GA ",
           email: " ericka@example.com ",
-          linkedin: " linkedin.com/in/ericka ",
           phone: " 555-123-4567 ",
+          linkedin: " linkedin.com/in/ericka ",
+          github: " github.com/ericka ",
+          website: " erickajames.dev ",
+          portfolio: " portfolio.erickajames.dev ",
         })
       ).toEqual([
-        "U.S. Citizen",
         "Atlanta, GA",
         "ericka@example.com",
-        "linkedin.com/in/ericka",
         "555-123-4567",
+        "linkedin.com/in/ericka",
+        "github.com/ericka",
+        "erickajames.dev",
+        "portfolio.erickajames.dev",
+        "U.S. Citizen",
       ]);
     });
 
     it("handles invalid contact data", () => {
       expect(getContactItems(null)).toEqual([]);
+
       expect(getContactItems([])).toEqual([]);
+
       expect(getContactItems("invalid")).toEqual([]);
     });
   });
@@ -135,6 +186,25 @@ describe("harvardResumeUtils", () => {
       ]);
     });
 
+    it("extracts dates from heading-based experience", () => {
+      expect(
+        normalizeExperience([
+          {
+            heading: "JPMorgan Chase — Software Engineer Feb 2025 – Nov 2025",
+            bullets: ["Built production software."],
+          },
+        ])
+      ).toEqual([
+        {
+          heading: "JPMorgan Chase — Software Engineer",
+          subtitle: "",
+          dates: "Feb 2025 – Nov 2025",
+          bullets: ["Built production software."],
+          hidden: false,
+        },
+      ]);
+    });
+
     it("supports legacy company role and dates fields", () => {
       expect(
         normalizeExperience([
@@ -154,6 +224,20 @@ describe("harvardResumeUtils", () => {
           hidden: false,
         },
       ]);
+    });
+
+    it("prefers explicit dates over dates parsed from the heading", () => {
+      const result = normalizeExperience([
+        {
+          heading: "Company A — Engineer Jan 2025 – Present",
+          dates: "2024 – 2026",
+          bullets: [],
+        },
+      ]);
+
+      expect(result[0].heading).toBe("Company A — Engineer");
+
+      expect(result[0].dates).toBe("2024 – 2026");
     });
 
     it("preserves hidden experience state", () => {
@@ -199,6 +283,20 @@ describe("harvardResumeUtils", () => {
       ]);
     });
 
+    it("extracts dates from legacy string experience", () => {
+      expect(
+        normalizeExperience(["Legacy Company — Engineer Jan 2024 – Mar 2025"])
+      ).toEqual([
+        {
+          heading: "Legacy Company — Engineer",
+          subtitle: "",
+          dates: "Jan 2024 – Mar 2025",
+          bullets: [],
+          hidden: false,
+        },
+      ]);
+    });
+
     it("uses details when bullets are unavailable", () => {
       const result = normalizeExperience([
         {
@@ -234,6 +332,24 @@ describe("harvardResumeUtils", () => {
           description: "Resume platform",
           dates: "2026",
           bullets: ["Built parsing."],
+        },
+      ]);
+    });
+
+    it("extracts dates from project headings", () => {
+      expect(
+        normalizeProjects([
+          {
+            heading: "PatchWork Aug 2026 – Present",
+            bullets: ["Built resume tooling."],
+          },
+        ])
+      ).toEqual([
+        {
+          heading: "PatchWork",
+          description: "",
+          dates: "Aug 2026 – Present",
+          bullets: ["Built resume tooling."],
         },
       ]);
     });

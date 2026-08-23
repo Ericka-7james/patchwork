@@ -1,11 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
 import { Link, useNavigate } from "react-router-dom";
+
 import Header from "../components/Header";
 import Footer from "../components/Footer";
+
 import HarvardResume from "../components/resume/HarvardResume";
+
 import { RESUME_GENERATOR_CONTENT } from "../content/pages/resumeGeneratorContent";
+
 import { useAuth } from "../context/useAuth";
+
 import { getResumeByUserId } from "../services/resumeService";
+
 import "./styles/ResumeGenerator.css";
 
 function ResumeGenerator() {
@@ -14,18 +21,35 @@ function ResumeGenerator() {
   const { user, profile, signOut } = useAuth();
 
   const [resume, setResume] = useState(null);
+
   const [isLoadingResume, setIsLoadingResume] = useState(true);
+
   const [resumeError, setResumeError] = useState("");
 
   const [fitReport, setFitReport] = useState(null);
 
   const [logoutError, setLogoutError] = useState("");
+
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const firstName = profile?.first_name;
 
   const { intro, template, actions, loading, errors, routes } =
     RESUME_GENERATOR_CONTENT;
+
+  const profileContact = useMemo(
+    () => ({
+      location: profile?.location ?? "",
+      email: profile?.resume_email ?? "",
+      phone: profile?.resume_phone ?? "",
+      linkedin: profile?.linkedin ?? "",
+      github: profile?.github ?? "",
+      website: profile?.website ?? "",
+      portfolio: profile?.portfolio ?? "",
+      other: Array.isArray(profile?.contact_other) ? profile.contact_other : [],
+    }),
+    [profile]
+  );
 
   useEffect(() => {
     if (!user?.id) {
@@ -36,7 +60,9 @@ function ResumeGenerator() {
 
     async function loadResume() {
       setIsLoadingResume(true);
+
       setResumeError("");
+
       setFitReport(null);
 
       try {
@@ -48,7 +74,9 @@ function ResumeGenerator() {
 
         if (!resumeData?.parsed_data) {
           setResume(null);
+
           setResumeError(errors.missingResume);
+
           return;
         }
 
@@ -77,6 +105,7 @@ function ResumeGenerator() {
 
   async function handleLogout() {
     setLogoutError("");
+
     setIsLoggingOut(true);
 
     try {
@@ -131,7 +160,7 @@ function ResumeGenerator() {
         {!isLoadingResume && !resumeError && resume && (
           <section className="resume-generator-workspace">
             <div className="resume-generator-toolbar">
-              <div>
+              <div className="resume-generator-template-copy">
                 <p className="resume-generator-template-label">
                   {template.name}
                 </p>
@@ -141,17 +170,27 @@ function ResumeGenerator() {
                 </p>
               </div>
 
-              <Link
-                to={routes.profile}
-                className="button button-small button-outline"
-              >
-                {actions.backToProfile}
-              </Link>
+              <div className="resume-generator-toolbar-actions">
+                {fitReport && (
+                  <span className="resume-generator-page-count">
+                    {fitReport.pageCount}{" "}
+                    {fitReport.pageCount === 1 ? "page" : "pages"}
+                  </span>
+                )}
+
+                <Link
+                  to={routes.profile}
+                  className="button button-small button-outline"
+                >
+                  {actions.backToProfile}
+                </Link>
+              </div>
             </div>
 
             <div className="resume-generator-preview">
               <HarvardResume
                 parsedData={resume.parsed_data}
+                profileContact={profileContact}
                 onFitChange={handleFitChange}
               />
             </div>

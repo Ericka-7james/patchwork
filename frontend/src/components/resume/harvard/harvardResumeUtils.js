@@ -1,18 +1,37 @@
 export const FIT_LEVELS = ["normal", "compact", "tight"];
 
 export const DENSITY_NORMAL = "normal";
+
 export const DENSITY_BALANCED = "balanced";
+
 export const DENSITY_ROOMY = "roomy";
 
 export const MIN_SKILL_CATEGORIES = 3;
+
 export const MIN_PROJECTS = 1;
+
 export const MIN_EXPERIENCE_BULLETS = 8;
 
 export const SECOND_PAGE_MIN_FILL_RATIO = 0.5;
+
 export const ROOMY_FILL_RATIO = 0.6;
 
 export const EMPTY_OBJECT = Object.freeze({});
+
 export const EMPTY_ARRAY = Object.freeze([]);
+
+const MONTH_PATTERN =
+  "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|" +
+  "May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|" +
+  "Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
+
+const DATE_VALUE_PATTERN = `(?:${MONTH_PATTERN}\\s+)?\\d{4}`;
+
+const DATE_RANGE_PATTERN = new RegExp(
+  `\\s+(${DATE_VALUE_PATTERN}\\s*(?:–|-|—|to)\\s*` +
+    `(?:Present|Current|${DATE_VALUE_PATTERN}))\\s*$`,
+  "i"
+);
 
 export function hasText(value) {
   return typeof value === "string" && value.trim().length > 0;
@@ -28,17 +47,50 @@ export function cleanTextArray(values) {
     : [];
 }
 
+export function splitHeadingDates(value) {
+  const heading = cleanText(value);
+
+  if (!heading) {
+    return {
+      heading: "",
+      dates: "",
+    };
+  }
+
+  const match = heading.match(DATE_RANGE_PATTERN);
+
+  if (!match) {
+    return {
+      heading,
+      dates: "",
+    };
+  }
+
+  const dates = match[1].trim();
+
+  const cleanedHeading = heading.slice(0, match.index).trim();
+
+  return {
+    heading: cleanedHeading,
+    dates,
+  };
+}
+
 export function getContactItems(contact) {
   if (!contact || typeof contact !== "object" || Array.isArray(contact)) {
     return [];
   }
 
   return [
-    ...(Array.isArray(contact.other) ? contact.other : []),
     contact.location,
     contact.email,
-    contact.linkedin,
     contact.phone,
+    contact.linkedin,
+    contact.github,
+    contact.website,
+    contact.portfolio,
+
+    ...(Array.isArray(contact.other) ? contact.other : []),
   ]
     .filter(hasText)
     .map((item) => item.trim());
@@ -68,7 +120,11 @@ export function normalizeEducation(education) {
         cleanText(item.institution) ||
         cleanText(item.degree);
 
-      return text ? { text } : null;
+      return text
+        ? {
+            text,
+          }
+        : null;
     })
     .filter(Boolean);
 }
@@ -82,14 +138,18 @@ export function normalizeExperience(experience) {
     .filter(Boolean)
     .map((item) => {
       if (typeof item === "string") {
-        const heading = cleanText(item);
+        const parsed = splitHeadingDates(item);
 
-        return heading
+        return parsed.heading
           ? {
-              heading,
+              heading: parsed.heading,
+
               subtitle: "",
-              dates: "",
+
+              dates: parsed.dates,
+
               bullets: [],
+
               hidden: false,
             }
           : null;
@@ -107,13 +167,17 @@ export function normalizeExperience(experience) {
         cleanText(item.title) ||
         cleanText(item.position);
 
-      const dates =
+      const explicitDates =
         cleanText(item.dates) ||
         cleanText(item.date) ||
         cleanText(item.duration);
 
+      const parsedHeading = splitHeadingDates(explicitHeading);
+
       const heading =
-        explicitHeading || [company, role].filter(Boolean).join(" — ");
+        parsedHeading.heading || [company, role].filter(Boolean).join(" — ");
+
+      const dates = explicitDates || parsedHeading.dates;
 
       const directBullets = cleanTextArray(item.bullets);
 
@@ -126,9 +190,13 @@ export function normalizeExperience(experience) {
 
       return {
         heading,
+
         subtitle: explicitHeading ? "" : role,
-        dates: explicitHeading ? "" : dates,
+
+        dates,
+
         bullets,
+
         hidden: item.hidden === true,
       };
     })
@@ -144,25 +212,30 @@ export function normalizeProjects(projects) {
     .filter(Boolean)
     .map((item, index) => {
       if (typeof item === "string") {
-        const heading = cleanText(item);
+        const parsed = splitHeadingDates(item);
 
-        return heading
+        return parsed.heading
           ? {
-              heading,
+              heading: parsed.heading,
+
               description: "",
-              dates: "",
+
+              dates: parsed.dates,
+
               bullets: [],
             }
           : null;
       }
 
-      const heading =
+      const rawHeading =
         cleanText(item.name) ||
         cleanText(item.title) ||
         cleanText(item.heading) ||
         cleanText(item.project_name) ||
         cleanText(item.projectName) ||
         `Project ${index + 1}`;
+
+      const parsedHeading = splitHeadingDates(rawHeading);
 
       const description =
         cleanText(item.description) ||
@@ -172,21 +245,21 @@ export function normalizeProjects(projects) {
       const dates =
         cleanText(item.dates) ||
         cleanText(item.date) ||
-        cleanText(item.duration);
+        cleanText(item.duration) ||
+        parsedHeading.dates;
 
       const directBullets = cleanTextArray(item.bullets);
 
       const bullets =
         directBullets.length > 0 ? directBullets : cleanTextArray(item.details);
 
-      if (!heading && !description && !dates && bullets.length === 0) {
-        return null;
-      }
-
       return {
-        heading,
+        heading: parsedHeading.heading,
+
         description,
+
         dates,
+
         bullets,
       };
     })
@@ -233,6 +306,7 @@ export function getMinimumExperienceLimits(experience) {
 
   const target = Math.min(
     totalBullets,
+
     Math.max(MIN_EXPERIENCE_BULLETS, allocated)
   );
 
@@ -243,6 +317,7 @@ export function getMinimumExperienceLimits(experience) {
 
     if (minimumLimits[currentIndex] < originalLimits[currentIndex]) {
       minimumLimits[currentIndex] += 1;
+
       allocated += 1;
     }
 
@@ -271,22 +346,32 @@ export function createInitialFitState({
 }) {
   return {
     fitLevelIndex: 0,
+
     skillCategoryLimit: skillCategoryCount,
+
     projectLimit: projectCount,
+
     experienceBulletLimits,
+
     density: DENSITY_NORMAL,
+
     densityAttempted: false,
+
     pageKeys: [],
+
     settled: false,
   };
 }
 
 export function packBlocks(blocks, heights, availableHeight) {
   const pages = [];
+
   const pageUsedHeights = [];
 
   let currentPage = [];
+
   let usedHeight = 0;
+
   let hasOversizedBlock = false;
 
   function finishPage() {
@@ -295,9 +380,11 @@ export function packBlocks(blocks, heights, availableHeight) {
     }
 
     pages.push(currentPage);
+
     pageUsedHeights.push(usedHeight);
 
     currentPage = [];
+
     usedHeight = 0;
   }
 
@@ -307,6 +394,7 @@ export function packBlocks(blocks, heights, availableHeight) {
 
   function getKeepTogetherHeight(startIndex) {
     let totalHeight = 0;
+
     let index = startIndex;
 
     while (index < blocks.length) {

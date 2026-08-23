@@ -242,8 +242,10 @@ describe("HarvardResume", () => {
     );
 
     expectVisibleText(
-      "The Mattress & Appliance Spot — Web Developer & Automation Engineer Part-Time Jul 2026 – Present"
+      "The Mattress & Appliance Spot — Web Developer & Automation Engineer Part-Time"
     );
+
+    expectVisibleText("Jul 2026 – Present");
 
     expectVisibleText("Built automated inventory workflows.");
 

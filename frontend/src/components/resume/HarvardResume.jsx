@@ -1,5 +1,7 @@
 import { useMemo, useRef } from "react";
+
 import { RESUME_GENERATOR_CONTENT } from "../../content/pages/resumeGeneratorContent";
+
 import {
   cleanText,
   cleanTextArray,
@@ -11,11 +13,18 @@ import {
   normalizeProjects,
   normalizeSkillEntries,
 } from "./harvard/harvardResumeUtils";
+
 import { buildHarvardResumeBlocks } from "./harvard/buildHarvardResumeBlocks";
+
 import { useHarvardResumeLayout } from "./harvard/useHarvardResumeLayout";
+
 import "./styles/HarvardResume.css";
 
-function HarvardResume({ parsedData = EMPTY_OBJECT, onFitChange }) {
+function HarvardResume({
+  parsedData = EMPTY_OBJECT,
+  profileContact,
+  onFitChange,
+}) {
   const { sections } = RESUME_GENERATOR_CONTENT.document;
 
   const documentRef = useRef(null);
@@ -23,8 +32,15 @@ function HarvardResume({ parsedData = EMPTY_OBJECT, onFitChange }) {
   const name = cleanText(parsedData.name);
 
   const contactItems = useMemo(
-    () => getContactItems(parsedData.contact),
-    [parsedData.contact]
+    () =>
+      getContactItems(
+        profileContact &&
+          typeof profileContact === "object" &&
+          !Array.isArray(profileContact)
+          ? profileContact
+          : parsedData.contact
+      ),
+    [parsedData.contact, profileContact]
   );
 
   const summary = cleanText(parsedData.summary);
@@ -88,13 +104,6 @@ function HarvardResume({ parsedData = EMPTY_OBJECT, onFitChange }) {
       summary,
     ]
   );
-
-  /*
-   * Layout state determines which optional content is
-   * currently visible. Hidden experiences have already
-   * been removed before this point so they cannot affect
-   * page fitting, bullet limits, or pagination.
-   */
 
   const initialBlocks = useMemo(
     () =>
@@ -214,12 +223,6 @@ function HarvardResume({ parsedData = EMPTY_OBJECT, onFitChange }) {
 
       {visiblePages.map((page, pageIndex) => (
         <div className="harvard-resume-page-group" key={`page-${pageIndex}`}>
-          {pageIndex > 0 && (
-            <div className="harvard-resume-page-divider" aria-hidden="true">
-              <span>Page {pageIndex + 1}</span>
-            </div>
-          )}
-
           <section
             className="harvard-resume-page"
             aria-label={`Resume page ${pageIndex + 1}`}

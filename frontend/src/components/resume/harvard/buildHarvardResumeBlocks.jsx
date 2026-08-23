@@ -14,7 +14,9 @@ export function buildHarvardResumeBlocks({
   if (name || contactItems.length > 0) {
     blocks.push({
       key: "header",
+
       className: "harvard-resume-block harvard-resume-block-header",
+
       content: (
         <header className="harvard-resume-header">
           {name && <h1>{name}</h1>}
@@ -42,7 +44,9 @@ export function buildHarvardResumeBlocks({
   if (summary) {
     blocks.push({
       key: "summary",
+
       className: "harvard-resume-block harvard-resume-block-section",
+
       content: (
         <section>
           <h2>{sections.summary}</h2>
@@ -56,15 +60,20 @@ export function buildHarvardResumeBlocks({
   if (education.length > 0) {
     blocks.push({
       key: "education-heading",
+
       className: "harvard-resume-block harvard-resume-block-heading",
+
       keepWithNext: true,
+
       content: <h2>{sections.education}</h2>,
     });
 
     education.forEach((item, index) => {
       blocks.push({
         key: `education-${index}`,
+
         className: "harvard-resume-block harvard-resume-block-education",
+
         content: <p>{item.text}</p>,
       });
     });
@@ -73,8 +82,11 @@ export function buildHarvardResumeBlocks({
   if (experience.length > 0) {
     blocks.push({
       key: "experience-heading",
+
       className: "harvard-resume-block harvard-resume-block-heading",
+
       keepWithNext: true,
+
       content: <h2>{sections.experience}</h2>,
     });
 
@@ -128,14 +140,21 @@ export function buildHarvardResumeBlocks({
   if (projects.length > 0) {
     blocks.push({
       key: "projects-heading",
+
       className: "harvard-resume-block harvard-resume-block-heading",
+
       keepWithNext: true,
+
       content: <h2>{sections.projects}</h2>,
     });
 
     projects.forEach((item, index) => {
+      const groupKey = `project-${index}`;
+
       blocks.push({
         key: `project-${index}-heading`,
+
+        groupKey,
 
         className: "harvard-resume-block harvard-resume-block-entry-heading",
 
@@ -164,6 +183,8 @@ export function buildHarvardResumeBlocks({
         blocks.push({
           key: `project-${index}-bullet-${bulletIndex}`,
 
+          groupKey,
+
           className: "harvard-resume-block harvard-resume-block-bullet",
 
           content: (
@@ -179,8 +200,11 @@ export function buildHarvardResumeBlocks({
   if (skills.length > 0) {
     blocks.push({
       key: "skills-heading",
+
       className: "harvard-resume-block harvard-resume-block-heading",
+
       keepWithNext: true,
+
       content: <h2>{sections.skills}</h2>,
     });
 
