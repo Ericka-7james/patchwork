@@ -142,8 +142,6 @@ export async function updateProfileContact(contact) {
     body: JSON.stringify({
       location: contact?.location ?? "",
 
-      address: contact?.address ?? "",
-
       email: contact?.email ?? "",
 
       phone: contact?.phone ?? "",

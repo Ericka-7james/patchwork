@@ -134,7 +134,6 @@ function getContactItems(contact) {
     contact.github,
     contact.website,
     contact.portfolio,
-    contact.address,
 
     ...(Array.isArray(contact.other) ? contact.other : []),
   ];

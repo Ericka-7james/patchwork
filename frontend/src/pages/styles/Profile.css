@@ -112,22 +112,63 @@
 /* Contact information */
 
 .profile-contact-card {
-  padding: 17px 20px;
+  position: relative;
 
-  border: 1px solid var(--border);
+  overflow: hidden;
+
+  padding: 19px 20px;
+
+  border: 1px solid rgba(97, 116, 61, 0.15);
 
   border-radius: var(--radius-medium);
 
-  background: rgba(255, 255, 255, 0.96);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.99),
+    rgba(244, 246, 237, 0.94)
+  );
 
   box-shadow: var(--shadow-small);
+
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+.profile-contact-card:hover {
+  border-color: rgba(97, 116, 61, 0.22);
+
+  box-shadow: var(--shadow);
+}
+
+.profile-contact-card::after {
+  content: "";
+
+  position: absolute;
+
+  width: 104px;
+  height: 104px;
+
+  right: -46px;
+  top: -50px;
+
+  border-radius: 999px;
+
+  background: rgba(97, 116, 61, 0.065);
+
+  pointer-events: none;
 }
 
 .profile-contact-heading {
+  position: relative;
+
+  z-index: 1;
+
   min-width: 0;
 
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
 
   gap: 18px;
@@ -135,19 +176,21 @@
 
 .profile-contact-heading > div {
   min-width: 0;
+
+  flex: 1;
 }
 
 .profile-contact-label {
   display: block;
 
-  margin-bottom: 7px;
+  margin-bottom: 10px;
 
   color: var(--olive);
 
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 850;
 
-  letter-spacing: 0.1em;
+  letter-spacing: 0.105em;
 
   text-transform: uppercase;
 }
@@ -158,32 +201,41 @@
   display: flex;
   flex-wrap: wrap;
 
-  gap: 5px 9px;
+  gap: 7px;
+}
 
-  color: var(--text);
+.profile-contact-preview-item,
+.profile-contact-more {
+  min-width: 0;
 
-  font-size: 0.84rem;
-  line-height: 1.5;
+  padding: 6px 9px;
+
+  border-radius: 999px;
+
+  font-size: 0.74rem;
+  line-height: 1.25;
 }
 
 .profile-contact-preview-item {
-  min-width: 0;
+  max-width: 100%;
+
+  border: 1px solid rgba(97, 116, 61, 0.12);
+
+  background: rgba(255, 255, 255, 0.78);
+
+  color: var(--text);
 
   overflow-wrap: anywhere;
 }
 
-.profile-contact-preview-item:not(:last-child)::after {
-  content: "·";
-
-  margin-left: 9px;
-
-  color: var(--text-soft);
-}
-
 .profile-contact-more {
-  color: var(--olive);
+  border: 1px solid rgba(97, 116, 61, 0.14);
 
-  font-weight: 750;
+  background: var(--surface-olive);
+
+  color: var(--olive-dark);
+
+  font-weight: 800;
 }
 
 .profile-contact-empty {
@@ -191,12 +243,32 @@
 
   color: var(--text-soft);
 
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   line-height: 1.5;
 }
 
 .profile-contact-card .button {
+  position: relative;
+
+  z-index: 1;
+
   flex: 0 0 auto;
+
+  border-color: rgba(97, 116, 61, 0.2);
+
+  background: rgba(255, 255, 255, 0.86);
+
+  color: var(--olive-dark);
+
+  backdrop-filter: blur(4px);
+}
+
+.profile-contact-card .button:hover {
+  border-color: rgba(97, 116, 61, 0.28);
+
+  background: var(--surface-olive);
+
+  color: var(--olive-dark);
 }
 
 /* Main sections */
@@ -867,7 +939,7 @@
   .profile-contact-card {
     padding: 16px;
 
-    border-radius: 15px;
+    border-radius: 16px;
   }
 
   .profile-contact-heading {
@@ -875,7 +947,18 @@
 
     flex-direction: column;
 
-    gap: 12px;
+    gap: 14px;
+  }
+
+  .profile-contact-preview {
+    gap: 6px;
+  }
+
+  .profile-contact-preview-item,
+  .profile-contact-more {
+    padding: 6px 8px;
+
+    font-size: 0.72rem;
   }
 
   .profile-contact-card .button {

@@ -13,7 +13,6 @@ const PROFILE_SELECT = [
   "resume_email",
   "resume_phone",
   "location",
-  "address",
   "linkedin",
   "github",
   "website",
@@ -24,13 +23,19 @@ const PROFILE_SELECT = [
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
+
   const [profile, setProfile] = useState(null);
+
   const [hasResume, setHasResume] = useState(false);
+
   const [isLoading, setIsLoading] = useState(true);
+
   const [isProfileLoading, setIsProfileLoading] = useState(false);
+
   const [isResumeStateLoading, setIsResumeStateLoading] = useState(false);
 
   const user = session?.user ?? null;
+
   const userId = user?.id ?? null;
 
   useEffect(() => {
@@ -76,8 +81,11 @@ export function AuthProvider({ children }) {
 
       if (!nextSession?.user) {
         setProfile(null);
+
         setHasResume(false);
+
         setIsProfileLoading(false);
+
         setIsResumeStateLoading(false);
       }
 
@@ -86,6 +94,7 @@ export function AuthProvider({ children }) {
 
     return () => {
       isActive = false;
+
       subscription.unsubscribe();
     };
   }, []);
@@ -93,6 +102,7 @@ export function AuthProvider({ children }) {
   const refreshProfile = useCallback(async () => {
     if (!userId) {
       setProfile(null);
+
       return null;
     }
 
@@ -113,12 +123,14 @@ export function AuthProvider({ children }) {
       });
 
       setProfile(null);
+
       setIsProfileLoading(false);
 
       return null;
     }
 
     setProfile(data);
+
     setIsProfileLoading(false);
 
     return data;
@@ -211,6 +223,7 @@ export function AuthProvider({ children }) {
   const refreshResumeState = useCallback(async () => {
     if (!userId) {
       setHasResume(false);
+
       return false;
     }
 
@@ -231,6 +244,7 @@ export function AuthProvider({ children }) {
       });
 
       setHasResume(false);
+
       setIsResumeStateLoading(false);
 
       return false;
@@ -239,6 +253,7 @@ export function AuthProvider({ children }) {
     const resumeExists = Boolean(data?.id);
 
     setHasResume(resumeExists);
+
     setIsResumeStateLoading(false);
 
     return resumeExists;

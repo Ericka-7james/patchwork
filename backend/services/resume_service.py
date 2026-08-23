@@ -4,13 +4,19 @@ from core.supabase_client import (
     SUPABASE_URL,
     get_supabase_headers,
 )
+from services.location_service import (
+    normalize_location,
+)
 
 
 RESUME_BUCKET = "resume-originals"
 
+OTHER_CONTACT_MAX_ITEMS = 2
+OTHER_CONTACT_ITEM_MAX_LENGTH = 50
+
 PROFILE_CONTACT_SELECT = (
     "id,phone,resume_email,resume_phone,"
-    "location,address,linkedin,github,"
+    "location,linkedin,github,"
     "website,portfolio,contact_other,"
     "contact_initialized"
 )
@@ -32,12 +38,30 @@ def _clean_text_list(
     if not isinstance(values, list):
         return []
 
-    return [
-        value.strip()
-        for value in values
-        if isinstance(value, str)
-        and value.strip()
-    ]
+    cleaned_values: list[str] = []
+
+    for value in values:
+        if not isinstance(value, str):
+            continue
+
+        cleaned = value.strip()
+
+        if not cleaned:
+            continue
+
+        cleaned_values.append(
+            cleaned[
+                :OTHER_CONTACT_ITEM_MAX_LENGTH
+            ]
+        )
+
+        if (
+            len(cleaned_values)
+            >= OTHER_CONTACT_MAX_ITEMS
+        ):
+            break
+
+    return cleaned_values
 
 
 async def get_resume_by_id(
@@ -91,7 +115,9 @@ async def get_profile_by_id(
             ),
             params={
                 "id": f"eq.{user_id}",
-                "select": PROFILE_CONTACT_SELECT,
+                "select": (
+                    PROFILE_CONTACT_SELECT
+                ),
             },
         )
 
@@ -120,9 +146,12 @@ async def initialize_profile_contact(
     if not profile:
         return None
 
-    if profile.get(
-        "contact_initialized"
-    ) is True:
+    if (
+        profile.get(
+            "contact_initialized"
+        )
+        is True
+    ):
         return profile
 
     contact = (
@@ -140,60 +169,60 @@ async def initialize_profile_contact(
         )
     )
 
-    existing_account_phone = _clean_text(
-        profile.get(
-            "phone"
+    existing_account_phone = (
+        _clean_text(
+            profile.get(
+                "phone"
+            )
         )
     )
 
-    existing_resume_phone = _clean_text(
-        profile.get(
-            "resume_phone"
+    existing_resume_phone = (
+        _clean_text(
+            profile.get(
+                "resume_phone"
+            )
         )
     )
 
-    existing_other = _clean_text_list(
-        profile.get(
-            "contact_other"
+    existing_other = (
+        _clean_text_list(
+            profile.get(
+                "contact_other"
+            )
         )
     )
 
     payload = {
         "resume_email": (
             existing_email
-            or _clean_text(auth_email)
             or _clean_text(
-                contact.get("email")
+                auth_email
+            )
+            or _clean_text(
+                contact.get(
+                    "email"
+                )
             )
         ),
         "resume_phone": (
             existing_resume_phone
             or existing_account_phone
             or _clean_text(
-                contact.get("phone")
+                contact.get(
+                    "phone"
+                )
             )
         ),
         "location": (
-            _clean_text(
+            normalize_location(
                 profile.get(
                     "location"
                 )
             )
-            or _clean_text(
+            or normalize_location(
                 contact.get(
                     "location"
-                )
-            )
-        ),
-        "address": (
-            _clean_text(
-                profile.get(
-                    "address"
-                )
-            )
-            or _clean_text(
-                contact.get(
-                    "address"
                 )
             )
         ),
@@ -269,7 +298,9 @@ async def update_profile_contact(
     user_id: str,
     *,
     contact: dict,
-    preserve_contact_initialized: bool = False,
+    preserve_contact_initialized: (
+        bool
+    ) = False,
 ) -> dict:
     if not SUPABASE_URL:
         raise RuntimeError(
@@ -277,49 +308,60 @@ async def update_profile_contact(
         )
 
     payload = {
-        "resume_email": _clean_text(
-            contact.get(
-                "resume_email"
+        "resume_email": (
+            _clean_text(
+                contact.get(
+                    "resume_email"
+                )
             )
         ),
-        "resume_phone": _clean_text(
-            contact.get(
-                "resume_phone"
+        "resume_phone": (
+            _clean_text(
+                contact.get(
+                    "resume_phone"
+                )
             )
         ),
-        "location": _clean_text(
-            contact.get(
-                "location"
+        "location": (
+            normalize_location(
+                contact.get(
+                    "location"
+                )
             )
         ),
-        "address": _clean_text(
-            contact.get(
-                "address"
+        "linkedin": (
+            _clean_text(
+                contact.get(
+                    "linkedin"
+                )
             )
         ),
-        "linkedin": _clean_text(
-            contact.get(
-                "linkedin"
+        "github": (
+            _clean_text(
+                contact.get(
+                    "github"
+                )
             )
         ),
-        "github": _clean_text(
-            contact.get(
-                "github"
+        "website": (
+            _clean_text(
+                contact.get(
+                    "website"
+                )
             )
         ),
-        "website": _clean_text(
-            contact.get(
-                "website"
+        "portfolio": (
+            _clean_text(
+                contact.get(
+                    "portfolio"
+                )
             )
         ),
-        "portfolio": _clean_text(
-            contact.get(
-                "portfolio"
-            )
-        ),
-        "contact_other": _clean_text_list(
-            contact.get(
-                "contact_other"
+        "contact_other": (
+            _clean_text_list(
+                contact.get(
+                    "contact_other"
+                )
             )
         ),
         "contact_initialized": True,
@@ -384,9 +426,11 @@ async def download_resume_file(
             "SUPABASE_URL is not configured."
         )
 
-    storage_path = build_resume_storage_path(
-        user_id=user_id,
-        resume_id=resume_id,
+    storage_path = (
+        build_resume_storage_path(
+            user_id=user_id,
+            resume_id=resume_id,
+        )
     )
 
     async with httpx.AsyncClient() as client:
@@ -394,10 +438,13 @@ async def download_resume_file(
             (
                 f"{SUPABASE_URL}/storage/v1/"
                 "object/authenticated/"
-                f"{RESUME_BUCKET}/{storage_path}"
+                f"{RESUME_BUCKET}/"
+                f"{storage_path}"
             ),
-            headers=get_supabase_headers(
-                access_token
+            headers=(
+                get_supabase_headers(
+                    access_token
+                )
             ),
         )
 

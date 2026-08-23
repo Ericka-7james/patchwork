@@ -5,7 +5,8 @@
 
   padding: 24px;
 
-  background: rgba(24, 28, 18, 0.48);
+  background: rgba(24, 28, 18, 0.56);
+  backdrop-filter: blur(5px);
 
   display: grid;
   place-items: center;
@@ -16,23 +17,31 @@
 .contact-modal {
   position: relative;
 
-  width: min(680px, 100%);
-  max-height: min(760px, calc(100vh - 48px));
+  width: min(720px, 100%);
+  max-height: min(780px, calc(100vh - 48px));
 
-  border: 1px solid var(--border);
-  border-radius: var(--radius-large);
+  border: 1px solid rgba(97, 116, 61, 0.16);
+  border-radius: 24px;
 
-  background: white;
+  background: #fff;
 
-  box-shadow: var(--shadow);
+  box-shadow:
+    0 30px 80px rgba(24, 28, 18, 0.22),
+    0 8px 24px rgba(24, 28, 18, 0.08);
 
   overflow-y: auto;
 }
 
 .contact-modal-header {
-  padding: 22px 22px 18px;
+  padding: 26px 26px 22px;
 
   border-bottom: 1px solid var(--border);
+
+  background: linear-gradient(
+    145deg,
+    rgba(97, 116, 61, 0.055),
+    rgba(255, 255, 255, 0)
+  );
 
   display: flex;
   align-items: flex-start;
@@ -61,15 +70,26 @@
 
   color: var(--text-strong);
 
-  font-size: 1.3rem;
+  font-size: 1.35rem;
   font-weight: 850;
 
-  letter-spacing: -0.03em;
+  letter-spacing: -0.035em;
+}
+
+.contact-modal-header p {
+  max-width: 430px;
+
+  margin: 7px 0 0;
+
+  color: var(--text-soft);
+
+  font-size: 0.82rem;
+  line-height: 1.55;
 }
 
 .contact-modal-close {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
 
   flex: 0 0 auto;
 
@@ -87,10 +107,16 @@
   line-height: 1;
 
   cursor: pointer;
+
+  transition:
+    background 150ms ease,
+    transform 150ms ease;
 }
 
 .contact-modal-close:hover {
-  background: rgba(97, 116, 61, 0.14);
+  background: rgba(97, 116, 61, 0.16);
+
+  transform: scale(1.04);
 }
 
 .contact-modal-close:focus-visible {
@@ -99,16 +125,17 @@
 }
 
 .contact-modal-form {
-  padding: 22px;
+  padding: 24px 26px 26px;
 
   display: flex;
   flex-direction: column;
 
-  gap: 24px;
+  gap: 22px;
 }
 
 .contact-modal-fields {
   display: grid;
+
   grid-template-columns: repeat(2, minmax(0, 1fr));
 
   gap: 16px;
@@ -123,10 +150,11 @@
   gap: 8px;
 }
 
-.contact-modal-field > span {
+.contact-modal-field > span,
+.contact-modal-field-heading > span {
   color: var(--text-strong);
 
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 800;
 }
 
@@ -134,10 +162,10 @@
 .contact-modal-field textarea {
   width: 100%;
 
-  padding: 11px 12px;
+  padding: 12px 13px;
 
   border: 1px solid var(--border);
-  border-radius: 11px;
+  border-radius: 12px;
 
   background: var(--surface-soft);
 
@@ -147,6 +175,16 @@
 
   font-size: 0.9rem;
   line-height: 1.5;
+
+  transition:
+    border-color 150ms ease,
+    background 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.contact-modal-field input:hover,
+.contact-modal-field textarea:hover {
+  border-color: rgba(97, 116, 61, 0.26);
 }
 
 .contact-modal-field textarea {
@@ -155,20 +193,151 @@
 
 .contact-modal-field input:focus,
 .contact-modal-field textarea:focus {
-  outline: 2px solid var(--olive);
-  outline-offset: 1px;
+  outline: none;
 
-  border-color: transparent;
+  border-color: rgba(97, 116, 61, 0.54);
+
+  background: #fff;
+
+  box-shadow: 0 0 0 3px rgba(97, 116, 61, 0.09);
 }
 
 .contact-modal-field small {
   color: var(--text-soft);
 
-  font-size: 0.74rem;
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
+.contact-modal-location {
+  width: 100%;
+}
+
+.contact-location-control {
+  position: relative;
+}
+
+.contact-location-control input {
+  padding-right: 88px;
+}
+
+.contact-location-loading {
+  position: absolute;
+
+  right: 13px;
+  top: 50%;
+
+  transform: translateY(-50%);
+
+  color: var(--text-soft);
+
+  font-size: 0.7rem;
+  font-weight: 650;
+
+  pointer-events: none;
+}
+
+.contact-location-suggestions {
+  position: absolute;
+
+  z-index: 20;
+
+  width: 100%;
+
+  top: calc(100% + 6px);
+  left: 0;
+
+  padding: 6px;
+
+  border: 1px solid rgba(97, 116, 61, 0.16);
+  border-radius: 13px;
+
+  background: white;
+
+  box-shadow: 0 16px 38px rgba(24, 28, 18, 0.13);
+
+  display: grid;
+
+  gap: 2px;
+
+  overflow: hidden;
+}
+
+.contact-location-suggestions button {
+  width: 100%;
+
+  padding: 10px 11px;
+
+  border: 0;
+  border-radius: 9px;
+
+  background: transparent;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  gap: 12px;
+
+  color: var(--text);
+
+  font: inherit;
+
+  text-align: left;
+
+  cursor: pointer;
+}
+
+.contact-location-suggestions button:hover,
+.contact-location-suggestions button:focus-visible {
+  outline: none;
+
+  background: var(--surface-olive);
+
+  color: var(--olive-dark);
+}
+
+.contact-location-suggestions button span {
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.contact-location-suggestions button small {
+  color: var(--text-soft);
+
+  font-size: 0.65rem;
+  font-weight: 700;
+
+  text-transform: uppercase;
+
+  letter-spacing: 0.05em;
+}
+
+.contact-modal-other {
+  padding: 16px;
+
+  border: 1px solid rgba(97, 116, 61, 0.12);
+  border-radius: 14px;
+
+  background: rgba(97, 116, 61, 0.035);
+}
+
+.contact-modal-field-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  gap: 12px;
+}
+
+.contact-modal-field-heading small {
+  color: var(--olive);
+
+  font-weight: 800;
 }
 
 .contact-modal-footer {
-  padding-top: 18px;
+  padding-top: 19px;
 
   border-top: 1px solid var(--border);
 
@@ -187,19 +356,20 @@
 
   .contact-modal {
     width: 100%;
+
     max-height: calc(100vh - 28px);
 
-    border-radius: 18px;
+    border-radius: 20px;
   }
 
   .contact-modal-header {
-    padding: 18px 16px 15px;
+    padding: 20px 17px 17px;
   }
 
   .contact-modal-form {
-    padding: 18px 16px;
+    padding: 18px 17px;
 
-    gap: 20px;
+    gap: 18px;
   }
 
   .contact-modal-fields {

@@ -4,13 +4,19 @@ import re
 SECTION_NAMES = {
     "PROFESSIONAL SUMMARY": "summary",
     "SUMMARY": "summary",
-    "CORE COMPETENCIES": "core_competencies",
+    "CORE COMPETENCIES": (
+        "core_competencies"
+    ),
     "EDUCATION": "education",
-    "PROFESSIONAL EXPERIENCE": "experience",
+    "PROFESSIONAL EXPERIENCE": (
+        "experience"
+    ),
     "WORK EXPERIENCE": "experience",
     "EXPERIENCE": "experience",
     "PROJECTS": "projects",
-    "CERTIFICATIONS": "certifications",
+    "CERTIFICATIONS": (
+        "certifications"
+    ),
     "SKILLS": "skills",
 }
 
@@ -23,7 +29,8 @@ SKILL_ROW_PATTERN = re.compile(
 )
 
 EMAIL_PATTERN = re.compile(
-    r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b",
+    r"\b[A-Z0-9._%+-]+"
+    r"@[A-Z0-9.-]+\.[A-Z]{2,}\b",
     re.IGNORECASE,
 )
 
@@ -34,37 +41,43 @@ PHONE_PATTERN = re.compile(
 )
 
 URL_PATTERN = re.compile(
-    r"(?:https?://|www\.)[^\s|•·]+",
+    r"(?:https?://|www\.)?"
+    r"(?:linkedin\.com|github\.com)"
+    r"/[^\s|•·]+"
+    r"|(?:https?://|www\.)"
+    r"[^\s|•·]+",
     re.IGNORECASE,
 )
 
-CONTACT_SEPARATOR_PATTERN = re.compile(
-    r"\s*(?:\||•|·)\s*"
-)
-
-ADDRESS_PATTERN = re.compile(
-    r"\b\d{1,6}\s+.+\b"
-    r"(?:street|st|road|rd|avenue|ave|boulevard|blvd|"
-    r"drive|dr|lane|ln|court|ct|way)\b",
-    re.IGNORECASE,
+CONTACT_SEPARATOR_PATTERN = (
+    re.compile(
+        r"\s*(?:\||•|·)\s*"
+    )
 )
 
 LOCATION_PATTERN = re.compile(
-    r"^[A-Za-z .'-]+,\s*[A-Za-z]{2,}(?:\s+\d{5}(?:-\d{4})?)?$"
+    r"^[A-Za-z .'-]+"
+    r"(?:,\s*|\s+)"
+    r"[A-Za-z]{2}$"
 )
 
 
-def _clean_bullet(line: str) -> str:
+def _clean_bullet(
+    line: str,
+) -> str:
     return BULLET_PATTERN.sub(
         "",
         line,
     ).strip()
 
 
-def _split_bullet_values(text: str) -> list[str]:
+def _split_bullet_values(
+    text: str,
+) -> list[str]:
     return [
         value.strip()
-        for value in text.split("•")
+        for value
+        in text.split("•")
         if value.strip()
     ]
 
@@ -75,7 +88,10 @@ def _parse_grouped_entries(
     include_hidden: bool = False,
 ) -> list[dict]:
     entries: list[dict] = []
-    current_entry: dict | None = None
+
+    current_entry: (
+        dict | None
+    ) = None
 
     def create_entry(
         heading: str,
@@ -90,32 +106,48 @@ def _parse_grouped_entries(
 
         return entry
 
+    bullet_characters = {
+        "●",
+        "•",
+        "▪",
+        "◦",
+        "‣",
+        "⁃",
+        "■",
+        "□",
+        "◆",
+        "◇",
+    }
+
     for line in lines:
-        if BULLET_PATTERN.match(line) and line[:1] in {
-            "●",
-            "•",
-            "▪",
-            "◦",
-            "‣",
-            "⁃",
-            "■",
-            "□",
-            "◆",
-            "◇",
-        }:
+        if (
+            line[:1]
+            in bullet_characters
+        ):
             if current_entry is None:
-                current_entry = create_entry("")
+                current_entry = (
+                    create_entry("")
+                )
+
                 entries.append(
                     current_entry
                 )
 
-            current_entry["bullets"].append(
-                _clean_bullet(line)
+            current_entry[
+                "bullets"
+            ].append(
+                _clean_bullet(
+                    line
+                )
             )
 
             continue
 
-        current_entry = create_entry(line)
+        current_entry = (
+            create_entry(
+                line
+            )
+        )
 
         entries.append(
             current_entry
@@ -127,22 +159,33 @@ def _parse_grouped_entries(
 def _parse_skills(
     lines: list[str],
 ) -> dict[str, list[str]]:
-    skills: dict[str, list[str]] = {}
+    skills: dict[
+        str,
+        list[str],
+    ] = {}
 
     for line in lines:
-        match = SKILL_ROW_PATTERN.match(
-            line
+        match = (
+            SKILL_ROW_PATTERN.match(
+                line
+            )
         )
 
         if not match:
             continue
 
-        category = match.group(1).strip()
-        values = match.group(2).strip()
+        category = (
+            match.group(1).strip()
+        )
+
+        values = (
+            match.group(2).strip()
+        )
 
         skills[category] = [
             value.strip()
-            for value in values.split(",")
+            for value
+            in values.split(",")
             if value.strip()
         ]
 
@@ -152,7 +195,6 @@ def _parse_skills(
 def _empty_contact() -> dict:
     return {
         "location": "",
-        "address": "",
         "email": "",
         "phone": "",
         "linkedin": "",
@@ -163,16 +205,43 @@ def _empty_contact() -> dict:
     }
 
 
-def _clean_url(value: str) -> str:
-    return value.strip().rstrip(
-        ".,;)"
+def _clean_url(
+    value: str,
+) -> str:
+    return (
+        value.strip()
+        .rstrip(".,;)")
+    )
+
+
+def _normalize_parsed_location(
+    value: str,
+) -> str:
+    cleaned = " ".join(
+        value.strip().split()
+    )
+
+    match = re.match(
+        r"^(.+?)(?:\s*,\s*|\s+)"
+        r"([A-Za-z]{2})$",
+        cleaned,
+    )
+
+    if not match:
+        return cleaned
+
+    return (
+        f"{match.group(1).strip()}, "
+        f"{match.group(2).upper()}"
     )
 
 
 def _parse_contact(
     lines: list[str],
 ) -> dict:
-    contact = _empty_contact()
+    contact = (
+        _empty_contact()
+    )
 
     if not lines:
         return contact
@@ -180,70 +249,107 @@ def _parse_contact(
     pieces: list[str] = []
 
     for line in lines:
-        split_values = CONTACT_SEPARATOR_PATTERN.split(
-            line
+        split_values = (
+            CONTACT_SEPARATOR_PATTERN
+            .split(line)
         )
 
         pieces.extend(
             value.strip()
-            for value in split_values
+            for value
+            in split_values
             if value.strip()
         )
 
     other: list[str] = []
 
     for value in pieces:
-        email_match = EMAIL_PATTERN.search(
-            value
+        email_match = (
+            EMAIL_PATTERN.search(
+                value
+            )
         )
 
-        if email_match and not contact["email"]:
+        if (
+            email_match
+            and not contact[
+                "email"
+            ]
+        ):
             contact["email"] = (
-                email_match.group(0)
+                email_match
+                .group(0)
                 .strip()
             )
 
-            remaining = EMAIL_PATTERN.sub(
-                "",
-                value,
-            ).strip(" -|•·,")
+            remaining = (
+                EMAIL_PATTERN.sub(
+                    "",
+                    value,
+                )
+                .strip(
+                    " -|•·,"
+                )
+            )
 
             if not remaining:
                 continue
 
             value = remaining
 
-        phone_match = PHONE_PATTERN.search(
-            value
+        phone_match = (
+            PHONE_PATTERN.search(
+                value
+            )
         )
 
-        if phone_match and not contact["phone"]:
+        if (
+            phone_match
+            and not contact[
+                "phone"
+            ]
+        ):
             contact["phone"] = (
-                phone_match.group(0)
+                phone_match
+                .group(0)
                 .strip()
             )
 
-            remaining = PHONE_PATTERN.sub(
-                "",
-                value,
-            ).strip(" -|•·,")
+            remaining = (
+                PHONE_PATTERN.sub(
+                    "",
+                    value,
+                )
+                .strip(
+                    " -|•·,"
+                )
+            )
 
             if not remaining:
                 continue
 
             value = remaining
 
-        lower_value = value.lower()
+        lower_value = (
+            value.lower()
+        )
 
         if (
-            "linkedin.com" in lower_value
-            and not contact["linkedin"]
+            "linkedin.com"
+            in lower_value
+            and not contact[
+                "linkedin"
+            ]
         ):
-            url_match = URL_PATTERN.search(
-                value
+            url_match = (
+                URL_PATTERN.search(
+                    value
+                )
             )
 
-            contact["linkedin"] = _clean_url(
+            contact[
+                "linkedin"
+            ] = _clean_url(
                 url_match.group(0)
                 if url_match
                 else value
@@ -252,14 +358,21 @@ def _parse_contact(
             continue
 
         if (
-            "github.com" in lower_value
-            and not contact["github"]
+            "github.com"
+            in lower_value
+            and not contact[
+                "github"
+            ]
         ):
-            url_match = URL_PATTERN.search(
-                value
+            url_match = (
+                URL_PATTERN.search(
+                    value
+                )
             )
 
-            contact["github"] = _clean_url(
+            contact[
+                "github"
+            ] = _clean_url(
                 url_match.group(0)
                 if url_match
                 else value
@@ -267,8 +380,10 @@ def _parse_contact(
 
             continue
 
-        url_match = URL_PATTERN.search(
-            value
+        url_match = (
+            URL_PATTERN.search(
+                value
+            )
         )
 
         if url_match:
@@ -278,42 +393,61 @@ def _parse_contact(
 
             if (
                 any(
-                    keyword in lower_value
+                    keyword
+                    in lower_value
                     for keyword in {
                         "portfolio",
                         "projects",
                     }
                 )
-                and not contact["portfolio"]
+                and not contact[
+                    "portfolio"
+                ]
             ):
-                contact["portfolio"] = url
+                contact[
+                    "portfolio"
+                ] = url
 
-            elif not contact["website"]:
-                contact["website"] = url
+            elif not contact[
+                "website"
+            ]:
+                contact[
+                    "website"
+                ] = url
 
             else:
-                other.append(url)
+                other.append(
+                    url
+                )
 
             continue
 
         if (
-            ADDRESS_PATTERN.search(value)
-            and not contact["address"]
+            LOCATION_PATTERN.match(
+                value
+            )
+            and not contact[
+                "location"
+            ]
         ):
-            contact["address"] = value
-            continue
+            contact[
+                "location"
+            ] = (
+                _normalize_parsed_location(
+                    value
+                )
+            )
 
-        if (
-            LOCATION_PATTERN.match(value)
-            and not contact["location"]
-        ):
-            contact["location"] = value
             continue
 
         if value not in other:
-            other.append(value)
+            other.append(
+                value
+            )
 
-    contact["other"] = other
+    contact["other"] = (
+        other[:2]
+    )
 
     return contact
 
@@ -323,14 +457,17 @@ def parse_resume_structure(
 ) -> dict:
     lines = [
         line.strip()
-        for line in text.splitlines()
+        for line
+        in text.splitlines()
         if line.strip()
     ]
 
     if not lines:
         return {
             "name": "",
-            "contact": _empty_contact(),
+            "contact": (
+                _empty_contact()
+            ),
             "summary": "",
             "core_competencies": [],
             "education": [],
@@ -342,18 +479,28 @@ def parse_resume_structure(
 
     name = lines[0]
 
-    contact_lines: list[str] = []
+    contact_lines: list[
+        str
+    ] = []
 
     body_start = 1
 
     while (
         body_start < len(lines)
-        and lines[body_start].upper()
-        not in SECTION_NAMES
-        and len(contact_lines) < 4
+        and (
+            lines[
+                body_start
+            ].upper()
+            not in SECTION_NAMES
+        )
+        and len(
+            contact_lines
+        ) < 4
     ):
         contact_lines.append(
-            lines[body_start]
+            lines[
+                body_start
+            ]
         )
 
         body_start += 1
@@ -367,15 +514,23 @@ def parse_resume_structure(
         list[str],
     ] = {}
 
-    current_section: str | None = None
+    current_section: (
+        str | None
+    ) = None
 
-    for line in lines[body_start:]:
-        section_name = SECTION_NAMES.get(
-            line.upper()
+    for line in lines[
+        body_start:
+    ]:
+        section_name = (
+            SECTION_NAMES.get(
+                line.upper()
+            )
         )
 
         if section_name:
-            current_section = section_name
+            current_section = (
+                section_name
+            )
 
             sections.setdefault(
                 current_section,
@@ -387,29 +542,39 @@ def parse_resume_structure(
         if current_section:
             sections[
                 current_section
-            ].append(line)
+            ].append(
+                line
+            )
 
-    summary_lines = sections.get(
-        "summary",
-        [],
+    summary_lines = (
+        sections.get(
+            "summary",
+            [],
+        )
     )
 
-    competency_lines = sections.get(
-        "core_competencies",
-        [],
+    competency_lines = (
+        sections.get(
+            "core_competencies",
+            [],
+        )
     )
 
-    certification_lines = sections.get(
-        "certifications",
-        [],
+    certification_lines = (
+        sections.get(
+            "certifications",
+            [],
+        )
     )
 
     return {
         "name": name,
         "contact": contact,
-        "summary": " ".join(
-            summary_lines
-        ).strip(),
+        "summary": (
+            " ".join(
+                summary_lines
+            ).strip()
+        ),
         "core_competencies": (
             _split_bullet_values(
                 " ".join(
@@ -417,9 +582,11 @@ def parse_resume_structure(
                 )
             )
         ),
-        "education": sections.get(
-            "education",
-            [],
+        "education": (
+            sections.get(
+                "education",
+                [],
+            )
         ),
         "experience": (
             _parse_grouped_entries(
@@ -445,10 +612,12 @@ def parse_resume_structure(
                 )
             )
         ),
-        "skills": _parse_skills(
-            sections.get(
-                "skills",
-                [],
+        "skills": (
+            _parse_skills(
+                sections.get(
+                    "skills",
+                    [],
+                )
             )
         ),
     }

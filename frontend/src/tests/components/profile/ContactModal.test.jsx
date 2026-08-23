@@ -1,13 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+
 import userEvent from "@testing-library/user-event";
 
 import ContactModal from "../../../components/profile/ContactModal";
 
+const { getCitySuggestionsMock } = vi.hoisted(() => ({
+  getCitySuggestionsMock: vi.fn(),
+}));
+
+vi.mock("../../../services/locationService", () => ({
+  getCitySuggestions: getCitySuggestionsMock,
+}));
+
 function createContact(overrides = {}) {
   return {
     location: "Atlanta, GA",
-    address: "123 Main Street",
     email: "resume@example.com",
     phone: "4045551111",
     linkedin: "linkedin.com/in/patchuser",
@@ -22,6 +31,8 @@ function createContact(overrides = {}) {
 describe("ContactModal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+
+    getCitySuggestionsMock.mockResolvedValue([]);
   });
 
   it("renders existing contact information", () => {
@@ -35,7 +46,7 @@ describe("ContactModal", () => {
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
 
-    expect(screen.getByLabelText(/location/i)).toHaveValue("Atlanta, GA");
+    expect(screen.getByLabelText(/city and state/i)).toHaveValue("Atlanta, GA");
 
     expect(screen.getByLabelText(/email/i)).toHaveValue("resume@example.com");
 
@@ -49,12 +60,18 @@ describe("ContactModal", () => {
       "github.com/patchuser"
     );
 
+    expect(screen.getByLabelText(/website/i)).toHaveValue("patchwork.dev");
+
+    expect(screen.getByLabelText(/portfolio/i)).toHaveValue(
+      "portfolio.patchwork.dev"
+    );
+
     expect(screen.getByLabelText(/other contact information/i)).toHaveValue(
       "U.S. Citizen\nEligible for clearance"
     );
   });
 
-  it("submits trimmed contact information", async () => {
+  it("submits trimmed and normalized contact information", async () => {
     const user = userEvent.setup();
 
     const onApply = vi.fn().mockResolvedValue();
@@ -71,7 +88,10 @@ describe("ContactModal", () => {
       />
     );
 
-    await user.type(screen.getByLabelText(/location/i), "  Huntsville, AL  ");
+    await user.type(
+      screen.getByLabelText(/city and state/i),
+      "  Huntsville AL  "
+    );
 
     await user.type(screen.getByLabelText(/email/i), "  new@example.com  ");
 
@@ -82,7 +102,7 @@ describe("ContactModal", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: /done/i,
+        name: /save contact/i,
       })
     );
 
@@ -97,6 +117,143 @@ describe("ContactModal", () => {
         other: ["U.S. Citizen", "Clearance eligible"],
       })
     );
+  });
+
+  it("shows city suggestions while typing", async () => {
+    const user = userEvent.setup();
+
+    getCitySuggestionsMock.mockResolvedValue([
+      "Atlanta, GA",
+      "Atlantic City, NJ",
+    ]);
+
+    render(
+      <ContactModal
+        contact={createContact({
+          location: "",
+        })}
+        onClose={vi.fn()}
+        onApply={vi.fn()}
+      />
+    );
+
+    const locationInput = screen.getByLabelText(/city and state/i);
+
+    await user.type(locationInput, "Atl");
+
+    await waitFor(
+      () => {
+        expect(getCitySuggestionsMock).toHaveBeenCalledWith("Atl");
+      },
+      {
+        timeout: 1000,
+      }
+    );
+
+    expect(
+      await screen.findByRole("option", {
+        name: /atlanta, ga/i,
+      })
+    ).toBeInTheDocument();
+  });
+
+  it("uses a selected city suggestion", async () => {
+    const user = userEvent.setup();
+
+    getCitySuggestionsMock.mockResolvedValue(["Atlanta, GA"]);
+
+    render(
+      <ContactModal
+        contact={createContact({
+          location: "",
+        })}
+        onClose={vi.fn()}
+        onApply={vi.fn()}
+      />
+    );
+
+    const locationInput = screen.getByLabelText(/city and state/i);
+
+    await user.type(locationInput, "Atl");
+
+    const suggestion = await screen.findByRole("option", {
+      name: /atlanta, ga/i,
+    });
+
+    fireEvent.mouseDown(suggestion);
+
+    expect(locationInput).toHaveValue("Atlanta, GA");
+  });
+
+  it("limits other contact information to two items", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ContactModal
+        contact={createContact({
+          other: [],
+        })}
+        onClose={vi.fn()}
+        onApply={vi.fn()}
+      />
+    );
+
+    const otherField = screen.getByLabelText(/other contact information/i);
+
+    await user.type(otherField, "First item\nSecond item");
+
+    expect(otherField).toHaveValue("First item\nSecond item");
+
+    expect(screen.getByText("2/2")).toBeInTheDocument();
+
+    await user.type(otherField, "\nThird item");
+
+    expect(otherField).toHaveValue("First item\nSecond itemThird item");
+  });
+
+  it("prevents creating a third other-contact line", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ContactModal
+        contact={createContact({
+          other: [],
+        })}
+        onClose={vi.fn()}
+        onApply={vi.fn()}
+      />
+    );
+
+    const otherField = screen.getByLabelText(/other contact information/i);
+
+    await user.type(otherField, "First item\nSecond item");
+
+    fireEvent.keyDown(otherField, {
+      key: "Enter",
+      code: "Enter",
+    });
+
+    expect(otherField).toHaveValue("First item\nSecond item");
+  });
+
+  it("limits each other contact item to 50 characters", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ContactModal
+        contact={createContact({
+          other: [],
+        })}
+        onClose={vi.fn()}
+        onApply={vi.fn()}
+      />
+    );
+
+    const otherField = screen.getByLabelText(/other contact information/i);
+
+    await user.type(otherField, "a".repeat(60));
+
+    expect(otherField.value).toHaveLength(50);
   });
 
   it("closes when Cancel is clicked", async () => {
@@ -200,7 +357,7 @@ describe("ContactModal", () => {
   it("handles missing contact information", () => {
     render(<ContactModal contact={null} onClose={vi.fn()} onApply={vi.fn()} />);
 
-    expect(screen.getByLabelText(/location/i)).toHaveValue("");
+    expect(screen.getByLabelText(/city and state/i)).toHaveValue("");
 
     expect(screen.getByLabelText(/email/i)).toHaveValue("");
 

@@ -6,10 +6,16 @@ from fastapi import (
     FastAPI,
     Header,
     HTTPException,
+    Query,
     status,
 )
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from fastapi.middleware.cors import (
+    CORSMiddleware,
+)
+from pydantic import (
+    BaseModel,
+    Field,
+)
 
 from core.auth import (
     extract_bearer_token,
@@ -31,6 +37,10 @@ from services.job_review_service import (
     build_job_application,
     save_job_applications,
 )
+from services.location_service import (
+    get_city_suggestions,
+    normalize_location,
+)
 from services.resume_service import (
     download_resume_file,
     get_resume_by_id,
@@ -41,7 +51,13 @@ from services.resume_service import (
 )
 
 
-class ExperienceUpdate(BaseModel):
+OTHER_CONTACT_MAX_ITEMS = 2
+OTHER_CONTACT_ITEM_MAX_LENGTH = 50
+
+
+class ExperienceUpdate(
+    BaseModel
+):
     heading: str = Field(
         min_length=1
     )
@@ -53,9 +69,10 @@ class ExperienceUpdate(BaseModel):
     hidden: bool = False
 
 
-class ContactUpdate(BaseModel):
+class ContactUpdate(
+    BaseModel
+):
     location: str = ""
-    address: str = ""
     email: str = ""
     phone: str = ""
     linkedin: str = ""
@@ -74,7 +91,10 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
-        "https://patchwork-pink.vercel.app",
+        (
+            "https://"
+            "patchwork-pink.vercel.app"
+        ),
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -99,6 +119,35 @@ async def get_current_user(
         "id": user["id"],
         "email": user.get(
             "email"
+        ),
+    }
+
+
+@app.get(
+    "/api/locations/cities"
+)
+async def search_cities(
+    query: str = Query(
+        min_length=2,
+        max_length=80,
+    ),
+    _user: dict = Depends(
+        get_authenticated_user
+    ),
+):
+    try:
+        suggestions = (
+            await get_city_suggestions(
+                query
+            )
+        )
+
+    except httpx.HTTPError:
+        suggestions = []
+
+    return {
+        "suggestions": (
+            suggestions
         ),
     }
 
@@ -292,18 +341,25 @@ async def parse_resume(
     )
 
     try:
-        resume = await get_resume_by_id(
-            access_token=access_token,
-            resume_id=str(
-                resume_id
-            ),
+        resume = (
+            await get_resume_by_id(
+                access_token=(
+                    access_token
+                ),
+                resume_id=str(
+                    resume_id
+                ),
+            )
         )
 
     except httpx.HTTPStatusError as error:
-        if error.response.status_code in {
-            status.HTTP_401_UNAUTHORIZED,
-            status.HTTP_403_FORBIDDEN,
-        }:
+        if (
+            error.response.status_code
+            in {
+                status.HTTP_401_UNAUTHORIZED,
+                status.HTTP_403_FORBIDDEN,
+            }
+        ):
             raise HTTPException(
                 status_code=(
                     status.HTTP_401_UNAUTHORIZED
@@ -340,22 +396,20 @@ async def parse_resume(
             status_code=(
                 status.HTTP_404_NOT_FOUND
             ),
-            detail=(
-                "Resume not found."
-            ),
+            detail="Resume not found.",
         )
 
     if (
-        resume.get("user_id")
+        resume.get(
+            "user_id"
+        )
         != user["id"]
     ):
         raise HTTPException(
             status_code=(
                 status.HTTP_404_NOT_FOUND
             ),
-            detail=(
-                "Resume not found."
-            ),
+            detail="Resume not found.",
         )
 
     try:
@@ -411,9 +465,7 @@ async def parse_resume(
             access_token=access_token,
             resume_id=resume["id"],
             status="parsed",
-            parsed_data=(
-                parsed_data
-            ),
+            parsed_data=parsed_data,
         )
 
     except (
@@ -437,6 +489,7 @@ async def parse_resume(
                     error
                 ),
             )
+
         except (
             httpx.HTTPError,
             RuntimeError,
@@ -460,12 +513,15 @@ async def parse_resume(
 
 
 @app.patch(
-    "/api/resumes/{resume_id}/experience/{experience_index}"
+    "/api/resumes/{resume_id}/"
+    "experience/{experience_index}"
 )
 async def update_experience(
     resume_id: UUID,
     experience_index: int,
-    experience_update: ExperienceUpdate,
+    experience_update: (
+        ExperienceUpdate
+    ),
     authorization: str | None = Header(
         default=None
     ),
@@ -480,18 +536,25 @@ async def update_experience(
     )
 
     try:
-        resume = await get_resume_by_id(
-            access_token=access_token,
-            resume_id=str(
-                resume_id
-            ),
+        resume = (
+            await get_resume_by_id(
+                access_token=(
+                    access_token
+                ),
+                resume_id=str(
+                    resume_id
+                ),
+            )
         )
 
     except httpx.HTTPStatusError as error:
-        if error.response.status_code in {
-            status.HTTP_401_UNAUTHORIZED,
-            status.HTTP_403_FORBIDDEN,
-        }:
+        if (
+            error.response.status_code
+            in {
+                status.HTTP_401_UNAUTHORIZED,
+                status.HTTP_403_FORBIDDEN,
+            }
+        ):
             raise HTTPException(
                 status_code=(
                     status.HTTP_401_UNAUTHORIZED
@@ -528,22 +591,20 @@ async def update_experience(
             status_code=(
                 status.HTTP_404_NOT_FOUND
             ),
-            detail=(
-                "Resume not found."
-            ),
+            detail="Resume not found.",
         )
 
     if (
-        resume.get("user_id")
+        resume.get(
+            "user_id"
+        )
         != user["id"]
     ):
         raise HTTPException(
             status_code=(
                 status.HTTP_404_NOT_FOUND
             ),
-            detail=(
-                "Resume not found."
-            ),
+            detail="Resume not found.",
         )
 
     parsed_data = resume.get(
@@ -671,10 +732,13 @@ async def update_experience(
         )
 
     except httpx.HTTPStatusError as error:
-        if error.response.status_code in {
-            status.HTTP_401_UNAUTHORIZED,
-            status.HTTP_403_FORBIDDEN,
-        }:
+        if (
+            error.response.status_code
+            in {
+                status.HTTP_401_UNAUTHORIZED,
+                status.HTTP_403_FORBIDDEN,
+            }
+        ):
             raise HTTPException(
                 status_code=(
                     status.HTTP_401_UNAUTHORIZED
@@ -735,6 +799,49 @@ async def update_contact(
         get_authenticated_user
     ),
 ):
+    if (
+        len(
+            contact_update.other
+        )
+        > OTHER_CONTACT_MAX_ITEMS
+    ):
+        raise HTTPException(
+            status_code=(
+                status.HTTP_422_UNPROCESSABLE_ENTITY
+            ),
+            detail=(
+                "Other contact information "
+                "is limited to two items."
+            ),
+        )
+
+    clean_other: list[str] = []
+
+    for item in contact_update.other:
+        cleaned = item.strip()
+
+        if not cleaned:
+            continue
+
+        if (
+            len(cleaned)
+            > OTHER_CONTACT_ITEM_MAX_LENGTH
+        ):
+            raise HTTPException(
+                status_code=(
+                    status.HTTP_422_UNPROCESSABLE_ENTITY
+                ),
+                detail=(
+                    "Each additional contact "
+                    "item must be 50 characters "
+                    "or fewer."
+                ),
+            )
+
+        clean_other.append(
+            cleaned
+        )
+
     access_token = (
         extract_bearer_token(
             authorization
@@ -749,10 +856,9 @@ async def update_contact(
             contact_update.phone
         ),
         "location": (
-            contact_update.location
-        ),
-        "address": (
-            contact_update.address
+            normalize_location(
+                contact_update.location
+            )
         ),
         "linkedin": (
             contact_update.linkedin
@@ -767,7 +873,7 @@ async def update_contact(
             contact_update.portfolio
         ),
         "contact_other": (
-            contact_update.other
+            clean_other
         ),
         "contact_initialized": True,
     }
@@ -775,17 +881,22 @@ async def update_contact(
     try:
         updated_profile = (
             await update_profile_contact(
-                access_token=access_token,
+                access_token=(
+                    access_token
+                ),
                 user_id=user["id"],
                 contact=contact,
             )
         )
 
     except httpx.HTTPStatusError as error:
-        if error.response.status_code in {
-            status.HTTP_401_UNAUTHORIZED,
-            status.HTTP_403_FORBIDDEN,
-        }:
+        if (
+            error.response.status_code
+            in {
+                status.HTTP_401_UNAUTHORIZED,
+                status.HTTP_403_FORBIDDEN,
+            }
+        ):
             raise HTTPException(
                 status_code=(
                     status.HTTP_401_UNAUTHORIZED
