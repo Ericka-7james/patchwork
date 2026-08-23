@@ -10,7 +10,9 @@ export const MIN_SKILL_CATEGORIES = 3;
 
 export const MIN_PROJECTS = 1;
 
-export const MIN_EXPERIENCE_BULLETS = 8;
+export const MIN_EXPERIENCE_BULLETS_PER_ENTRY = 3;
+
+export const SECOND_PAGE_AUTO_TIGHTEN_RATIO = 0.25;
 
 export const SECOND_PAGE_MIN_FILL_RATIO = 0.5;
 
@@ -120,11 +122,7 @@ export function normalizeEducation(education) {
         cleanText(item.institution) ||
         cleanText(item.degree);
 
-      return text
-        ? {
-            text,
-          }
-        : null;
+      return text ? { text } : null;
     })
     .filter(Boolean);
 }
@@ -143,13 +141,9 @@ export function normalizeExperience(experience) {
         return parsed.heading
           ? {
               heading: parsed.heading,
-
               subtitle: "",
-
               dates: parsed.dates,
-
               bullets: [],
-
               hidden: false,
             }
           : null;
@@ -190,13 +184,9 @@ export function normalizeExperience(experience) {
 
       return {
         heading,
-
         subtitle: explicitHeading ? "" : role,
-
         dates,
-
         bullets,
-
         hidden: item.hidden === true,
       };
     })
@@ -217,11 +207,8 @@ export function normalizeProjects(projects) {
         return parsed.heading
           ? {
               heading: parsed.heading,
-
               description: "",
-
               dates: parsed.dates,
-
               bullets: [],
             }
           : null;
@@ -255,11 +242,8 @@ export function normalizeProjects(projects) {
 
       return {
         heading: parsedHeading.heading,
-
         description,
-
         dates,
-
         bullets,
       };
     })
@@ -289,42 +273,56 @@ export function normalizeSkillEntries(skills) {
 }
 
 export function getMinimumExperienceLimits(experience) {
-  const originalLimits = experience.map((item) => item.bullets.length);
-
-  const totalBullets = originalLimits.reduce(
-    (total, count) => total + count,
-    0
+  return experience.map((item) =>
+    Math.min(item.bullets.length, MIN_EXPERIENCE_BULLETS_PER_ENTRY)
   );
+}
 
-  if (totalBullets <= MIN_EXPERIENCE_BULLETS) {
-    return originalLimits;
+export function getExperienceStartYear(item) {
+  const source = `${item?.dates ?? ""} ${item?.heading ?? ""}`;
+
+  const years = source.match(/\b(?:19|20)\d{2}\b/g);
+
+  if (!years || years.length === 0) {
+    return Number.POSITIVE_INFINITY;
   }
 
-  const minimumLimits = originalLimits.map((count) => (count > 0 ? 1 : 0));
+  return Number.parseInt(years[0], 10);
+}
 
-  let allocated = minimumLimits.reduce((total, count) => total + count, 0);
+export function getOldestVisibleExperienceIndex(
+  experience,
+  hiddenExperienceIndexes = []
+) {
+  const hidden = new Set(hiddenExperienceIndexes);
 
-  const target = Math.min(
-    totalBullets,
+  const visibleIndexes = experience
+    .map((_, index) => index)
+    .filter((index) => !hidden.has(index));
 
-    Math.max(MIN_EXPERIENCE_BULLETS, allocated)
-  );
+  if (visibleIndexes.length <= 1) {
+    return -1;
+  }
 
-  let index = 0;
-
-  while (allocated < target && originalLimits.length > 0) {
-    const currentIndex = index % originalLimits.length;
-
-    if (minimumLimits[currentIndex] < originalLimits[currentIndex]) {
-      minimumLimits[currentIndex] += 1;
-
-      allocated += 1;
+  return visibleIndexes.reduce((oldestIndex, currentIndex) => {
+    if (oldestIndex === -1) {
+      return currentIndex;
     }
 
-    index += 1;
-  }
+    const oldestYear = getExperienceStartYear(experience[oldestIndex]);
 
-  return minimumLimits;
+    const currentYear = getExperienceStartYear(experience[currentIndex]);
+
+    if (currentYear < oldestYear) {
+      return currentIndex;
+    }
+
+    if (currentYear === oldestYear && currentIndex > oldestIndex) {
+      return currentIndex;
+    }
+
+    return oldestIndex;
+  }, -1);
 }
 
 export function getTargetDensity(fillRatio) {
@@ -353,9 +351,13 @@ export function createInitialFitState({
 
     experienceBulletLimits,
 
+    hiddenExperienceIndexes: [],
+
     density: DENSITY_NORMAL,
 
     densityAttempted: false,
+
+    autoFitReason: "",
 
     pageKeys: [],
 

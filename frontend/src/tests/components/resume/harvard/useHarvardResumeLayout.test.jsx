@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+
 import { render, screen, waitFor } from "@testing-library/react";
+
 import { useMemo, useRef } from "react";
+
 import { useHarvardResumeLayout } from "../../../../components/resume/harvard/useHarvardResumeLayout";
 
 const EMPTY_ARRAY = Object.freeze([]);
@@ -23,30 +26,45 @@ function LayoutHarness({
   blocks = EMPTY_ARRAY,
   skills = EMPTY_ARRAY,
   projects = EMPTY_ARRAY,
+  experience = EMPTY_ARRAY,
   experienceLimits = EMPTY_ARRAY,
   minimumExperienceLimits = EMPTY_ARRAY,
   onFitChange,
 }) {
   const documentRef = useRef(null);
 
+  const blocksRef = useRef(blocks);
+
+  blocksRef.current = blocks;
+
   const sourceSignature = useMemo(
     () =>
       JSON.stringify({
         skills,
         projects,
+        experience,
         experienceLimits,
       }),
-    [experienceLimits, projects, skills]
+    [experience, experienceLimits, projects, skills]
   );
 
   const { fitState, fitLevel } = useHarvardResumeLayout({
     documentRef,
-    blocks,
+
+    blocksRef,
+
     sourceSignature,
+
     skillEntries: skills,
+
     projects,
+
+    experience,
+
     initialExperienceBulletLimits: experienceLimits,
+
     minimumExperienceBulletLimits: minimumExperienceLimits,
+
     onFitChange,
   });
 
@@ -72,6 +90,10 @@ function LayoutHarness({
       <span data-testid="skill-limit">{fitState.skillCategoryLimit}</span>
 
       <span data-testid="project-limit">{fitState.projectLimit}</span>
+
+      <span data-testid="hidden-experience-count">
+        {fitState.hiddenExperienceIndexes.length}
+      </span>
     </article>
   );
 }
@@ -123,11 +145,13 @@ describe("useHarvardResumeLayout", () => {
       if (element.classList?.contains("harvard-resume-page")) {
         Object.defineProperty(styles, "paddingTop", {
           configurable: true,
+
           value: `${padding}px`,
         });
 
         Object.defineProperty(styles, "paddingBottom", {
           configurable: true,
+
           value: `${padding}px`,
         });
       }
@@ -194,7 +218,7 @@ describe("useHarvardResumeLayout", () => {
     );
   });
 
-  it("uses roomy density for a sufficiently full accepted page", async () => {
+  it("uses roomy density for a sufficiently full one-page resume", async () => {
     mockLayout({
       heights: {
         header: 300,
@@ -202,16 +226,18 @@ describe("useHarvardResumeLayout", () => {
       },
     });
 
-    const blocks = [
-      {
-        key: "header",
-      },
-      {
-        key: "summary",
-      },
-    ];
-
-    render(<LayoutHarness blocks={blocks} />);
+    render(
+      <LayoutHarness
+        blocks={[
+          {
+            key: "header",
+          },
+          {
+            key: "summary",
+          },
+        ]}
+      />
+    );
 
     await waitFor(() => {
       expect(screen.getByTestId("settled")).toHaveTextContent("true");
@@ -221,6 +247,107 @@ describe("useHarvardResumeLayout", () => {
       "data-density",
       "roomy"
     );
+  });
+
+  it("reports a healthy two-page resume at sixty percent or more", async () => {
+    mockLayout({
+      heights: {
+        first: 700,
+        second: 500,
+      },
+    });
+
+    const onFitChange = vi.fn();
+
+    render(
+      <LayoutHarness
+        blocks={[
+          {
+            key: "first",
+          },
+          {
+            key: "second",
+          },
+        ]}
+        onFitChange={onFitChange}
+      />
+    );
+
+    await waitFor(() => {
+      expect(onFitChange).toHaveBeenCalled();
+    });
+
+    const report = onFitChange.mock.calls.at(-1)[0];
+
+    expect(report.pageCount).toBe(2);
+
+    expect(report.layoutMode).toBe("two-page-healthy");
+
+    expect(report.lastPageFillRatio).toBeGreaterThanOrEqual(0.6);
+  });
+
+  it("reports add-content guidance between fifty and sixty percent", async () => {
+    mockLayout({
+      heights: {
+        first: 700,
+        second: 440,
+      },
+    });
+
+    const onFitChange = vi.fn();
+
+    render(
+      <LayoutHarness
+        blocks={[
+          {
+            key: "first",
+          },
+          {
+            key: "second",
+          },
+        ]}
+        onFitChange={onFitChange}
+      />
+    );
+
+    await waitFor(() => {
+      expect(onFitChange).toHaveBeenCalled();
+    });
+
+    expect(onFitChange.mock.calls.at(-1)[0].layoutMode).toBe(
+      "two-page-add-content"
+    );
+  });
+
+  it("reports a light second page between twenty-five and fifty percent", async () => {
+    mockLayout({
+      heights: {
+        first: 700,
+        second: 300,
+      },
+    });
+
+    const onFitChange = vi.fn();
+
+    render(
+      <LayoutHarness
+        blocks={[
+          {
+            key: "first",
+          },
+          {
+            key: "second",
+          },
+        ]}
+        onFitChange={onFitChange}
+      />
+    );
+
+    await waitFor(() => {
+      expect(onFitChange).toHaveBeenCalled();
+    });
+
+    expect(onFitChange.mock.calls.at(-1)[0].layoutMode).toBe("two-page-light");
   });
 
   it("starts with all skills available", () => {

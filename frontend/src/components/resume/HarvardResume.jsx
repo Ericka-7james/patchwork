@@ -29,6 +29,8 @@ function HarvardResume({
 
   const documentRef = useRef(null);
 
+  const blocksRef = useRef([]);
+
   const name = cleanText(parsedData.name);
 
   const contactItems = useMemo(
@@ -105,40 +107,23 @@ function HarvardResume({
     ]
   );
 
-  const initialBlocks = useMemo(
-    () =>
-      buildHarvardResumeBlocks({
-        name,
-        contactItems,
-        summary,
-        education,
-        experience,
-        projects,
-        skills: skillEntries,
-        certifications,
-        sections,
-      }),
-    [
-      certifications,
-      contactItems,
-      education,
-      experience,
-      name,
-      projects,
-      sections,
-      skillEntries,
-      summary,
-    ]
-  );
-
   const { fitState, fitLevel } = useHarvardResumeLayout({
     documentRef,
-    blocks: initialBlocks,
+
+    blocksRef,
+
     sourceSignature,
+
     skillEntries,
+
     projects,
+
+    experience,
+
     initialExperienceBulletLimits,
+
     minimumExperienceBulletLimits,
+
     onFitChange,
   });
 
@@ -154,28 +139,46 @@ function HarvardResume({
 
   const visibleExperience = useMemo(
     () =>
-      experience.map((item, index) => ({
-        ...item,
+      experience
+        .map((item, index) => ({
+          ...item,
 
-        bullets: item.bullets.slice(
-          0,
-          fitState.experienceBulletLimits[index] ?? item.bullets.length
+          sourceIndex: index,
+
+          bullets: item.bullets.slice(
+            0,
+            fitState.experienceBulletLimits[index] ?? item.bullets.length
+          ),
+        }))
+        .filter(
+          (item) => !fitState.hiddenExperienceIndexes.includes(item.sourceIndex)
         ),
-      })),
-    [experience, fitState.experienceBulletLimits]
+    [
+      experience,
+      fitState.experienceBulletLimits,
+      fitState.hiddenExperienceIndexes,
+    ]
   );
 
   const blocks = useMemo(
     () =>
       buildHarvardResumeBlocks({
         name,
+
         contactItems,
+
         summary,
+
         education,
+
         experience: visibleExperience,
+
         projects: visibleProjects,
+
         skills: visibleSkillEntries,
+
         certifications,
+
         sections,
       }),
     [
@@ -190,6 +193,8 @@ function HarvardResume({
       visibleSkillEntries,
     ]
   );
+
+  blocksRef.current = blocks;
 
   const blockMap = useMemo(
     () => new Map(blocks.map((block) => [block.key, block])),

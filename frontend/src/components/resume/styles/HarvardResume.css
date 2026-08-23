@@ -13,6 +13,7 @@
   position: relative;
 
   width: 8.5in;
+
   max-width: 100%;
 
   margin: 0 auto;
@@ -22,6 +23,7 @@
   font-family: "Times New Roman", Times, serif;
 
   font-size: var(--resume-font-size);
+
   line-height: var(--resume-line-height);
 }
 
@@ -63,6 +65,7 @@
   box-sizing: border-box;
 
   width: 8.5in;
+
   max-width: 100%;
 
   height: 11in;
@@ -89,6 +92,7 @@
   position: absolute;
 
   top: 0;
+
   left: -10000px;
 
   box-sizing: border-box;
@@ -104,6 +108,7 @@
   box-sizing: border-box;
 
   break-inside: avoid;
+
   page-break-inside: avoid;
 }
 
@@ -133,8 +138,6 @@
   padding-top: 2px;
 }
 
-/* Section headings */
-
 .harvard-resume-block h2 {
   margin: 0 0 3px;
 
@@ -147,6 +150,7 @@
   font-family: Arial, Helvetica, sans-serif;
 
   font-size: 8.4pt;
+
   font-weight: 700;
 
   line-height: 1.1;
@@ -155,8 +159,6 @@
 
   text-transform: uppercase;
 }
-
-/* Header */
 
 .harvard-resume-header {
   text-align: center;
@@ -168,6 +170,7 @@
   color: #111;
 
   font-size: 17pt;
+
   font-weight: 700;
 
   line-height: 1;
@@ -178,18 +181,26 @@
 .harvard-resume-contact {
   max-width: 100%;
 
+  max-height: 2.4em;
+
   margin: 5px auto 0;
 
   display: flex;
+
   flex-wrap: wrap;
+
   justify-content: center;
 
   column-gap: 6px;
+
   row-gap: 1px;
+
+  overflow: hidden;
 
   font-family: Arial, Helvetica, sans-serif;
 
   font-size: 8.1pt;
+
   line-height: 1.2;
 }
 
@@ -205,8 +216,6 @@
   color: #555;
 }
 
-/* Summary */
-
 .harvard-resume-summary {
   margin: 0;
 
@@ -215,24 +224,18 @@
   line-height: 1.2;
 }
 
-/* Education */
-
 .harvard-resume-block-education p {
   margin: 0;
 
   line-height: 1.18;
 }
 
-/* Experience / projects */
-
 .harvard-resume-entry-heading {
   width: 100%;
 
   display: grid;
 
-  grid-template-columns:
-    minmax(0, 1fr)
-    auto;
+  grid-template-columns: minmax(0, 1fr) auto;
 
   align-items: baseline;
 
@@ -249,17 +252,17 @@
   color: #111;
 
   font-size: inherit;
+
   font-weight: 700;
 
   line-height: 1.12;
 }
 
 .harvard-resume-entry-dates {
-  flex: 0 0 auto;
-
   color: #111;
 
   font-size: 9.3pt;
+
   font-weight: 400;
 
   line-height: 1.12;
@@ -291,8 +294,6 @@
   line-height: var(--resume-line-height);
 }
 
-/* Skills */
-
 .harvard-resume-block-skill p {
   margin: 0;
 
@@ -302,8 +303,6 @@
 .harvard-resume-block-skill strong {
   font-weight: 700;
 }
-
-/* Density */
 
 .harvard-resume-document[data-density="balanced"] {
   --section-spacing: 7px;
@@ -348,11 +347,13 @@
 @media (max-width: 760px) {
   .harvard-resume-document {
     width: 8.5in;
+
     max-width: none;
   }
 
   .harvard-resume-page {
     width: 8.5in;
+
     max-width: none;
   }
 }
@@ -366,6 +367,7 @@
 
   .harvard-resume-document {
     width: 8.5in;
+
     max-width: none;
 
     margin: 0;
@@ -379,16 +381,19 @@
     margin: 0;
 
     break-after: page;
+
     page-break-after: always;
   }
 
   .harvard-resume-page-group:last-child {
     break-after: auto;
+
     page-break-after: auto;
   }
 
   .harvard-resume-page {
     width: 8.5in;
+
     max-width: none;
 
     height: 11in;

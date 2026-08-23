@@ -8,7 +8,9 @@ import {
   DENSITY_NORMAL,
   DENSITY_ROOMY,
   getContactItems,
+  getExperienceStartYear,
   getMinimumExperienceLimits,
+  getOldestVisibleExperienceIndex,
   getTargetDensity,
   hasText,
   normalizeEducation,
@@ -393,7 +395,7 @@ describe("harvardResumeUtils", () => {
   });
 
   describe("experience bullet limits", () => {
-    it("preserves all bullets when total is eight or fewer", () => {
+    it("uses three bullets as the minimum when an experience has more", () => {
       const experience = [
         {
           bullets: ["1", "2", "3", "4"],
@@ -403,10 +405,26 @@ describe("harvardResumeUtils", () => {
         },
       ];
 
-      expect(getMinimumExperienceLimits(experience)).toEqual([4, 4]);
+      expect(getMinimumExperienceLimits(experience)).toEqual([3, 3]);
     });
 
-    it("preserves at least eight bullets when more exist", () => {
+    it("keeps every bullet when an experience has fewer than three", () => {
+      const experience = [
+        {
+          bullets: ["1", "2"],
+        },
+        {
+          bullets: ["3"],
+        },
+        {
+          bullets: [],
+        },
+      ];
+
+      expect(getMinimumExperienceLimits(experience)).toEqual([2, 1, 0]);
+    });
+
+    it("uses three bullets per experience instead of a global total", () => {
       const experience = [
         {
           bullets: Array(6).fill("A"),
@@ -414,17 +432,90 @@ describe("harvardResumeUtils", () => {
         {
           bullets: Array(6).fill("B"),
         },
+        {
+          bullets: Array(5).fill("C"),
+        },
       ];
 
-      const result = getMinimumExperienceLimits(experience);
+      expect(getMinimumExperienceLimits(experience)).toEqual([3, 3, 3]);
+    });
+  });
 
+  describe("experience age helpers", () => {
+    it("reads the start year from an experience", () => {
       expect(
-        result.reduce((total, count) => total + count, 0)
-      ).toBeGreaterThanOrEqual(8);
+        getExperienceStartYear({
+          heading: "Company A — Engineer",
+          dates: "Jun 2022 – Aug 2023",
+        })
+      ).toBe(2022);
+    });
 
-      expect(result[0]).toBeGreaterThanOrEqual(1);
+    it("can read a year from the heading when dates are unavailable", () => {
+      expect(
+        getExperienceStartYear({
+          heading: "Company A — Engineer 2021 – 2022",
+          dates: "",
+        })
+      ).toBe(2021);
+    });
 
-      expect(result[1]).toBeGreaterThanOrEqual(1);
+    it("returns Infinity when no usable year exists", () => {
+      expect(
+        getExperienceStartYear({
+          heading: "Company A — Engineer",
+          dates: "",
+        })
+      ).toBe(Number.POSITIVE_INFINITY);
+    });
+
+    it("selects the oldest visible experience", () => {
+      const experience = [
+        {
+          heading: "Current Role",
+          dates: "2026 – Present",
+        },
+        {
+          heading: "Middle Role",
+          dates: "2024 – 2025",
+        },
+        {
+          heading: "Old Role",
+          dates: "2022 – 2023",
+        },
+      ];
+
+      expect(getOldestVisibleExperienceIndex(experience, [])).toBe(2);
+    });
+
+    it("skips experiences already hidden by the layout", () => {
+      const experience = [
+        {
+          heading: "Current Role",
+          dates: "2026 – Present",
+        },
+        {
+          heading: "Middle Role",
+          dates: "2024 – 2025",
+        },
+        {
+          heading: "Old Role",
+          dates: "2022 – 2023",
+        },
+      ];
+
+      expect(getOldestVisibleExperienceIndex(experience, [2])).toBe(1);
+    });
+
+    it("does not hide the final remaining experience", () => {
+      const experience = [
+        {
+          heading: "Only Role",
+          dates: "2024 – Present",
+        },
+      ];
+
+      expect(getOldestVisibleExperienceIndex(experience, [])).toBe(-1);
     });
   });
 
@@ -456,12 +547,23 @@ describe("harvardResumeUtils", () => {
         })
       ).toEqual({
         fitLevelIndex: 0,
+
         skillCategoryLimit: 5,
+
         projectLimit: 3,
+
         experienceBulletLimits: [4, 5],
+
+        hiddenExperienceIndexes: [],
+
         density: DENSITY_NORMAL,
+
         densityAttempted: false,
+
+        autoFitReason: "",
+
         pageKeys: [],
+
         settled: false,
       });
     });
