@@ -14,7 +14,15 @@ import { useAuth } from "../context/useAuth";
 
 import { getResumeByUserId } from "../services/resumeService";
 
+import {
+  createResumeFilename,
+  downloadResumeAsDocx,
+  downloadResumeAsPdf,
+} from "../services/resumeDownloadService";
+
 import "./styles/ResumeGenerator.css";
+
+const RESUME_EXPORT_ID = "harvard-resume-export";
 
 function ResumeGenerator() {
   const navigate = useNavigate();
@@ -28,6 +36,12 @@ function ResumeGenerator() {
   const [resumeError, setResumeError] = useState("");
 
   const [fitReport, setFitReport] = useState(null);
+
+  const [exportData, setExportData] = useState(null);
+
+  const [downloadError, setDownloadError] = useState("");
+
+  const [downloadingFormat, setDownloadingFormat] = useState("");
 
   const [logoutError, setLogoutError] = useState("");
 
@@ -73,6 +87,10 @@ function ResumeGenerator() {
 
       setFitReport(null);
 
+      setExportData(null);
+
+      setDownloadError("");
+
       try {
         const resumeData = await getResumeByUserId(user.id);
 
@@ -111,6 +129,67 @@ function ResumeGenerator() {
     setFitReport(nextReport);
   }, []);
 
+  const handleExportDataChange = useCallback((nextExportData) => {
+    setExportData(nextExportData);
+  }, []);
+
+  function getDownloadFilename() {
+    const resumeName =
+      resume?.parsed_data?.name ||
+      [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") ||
+      "Resume";
+
+    return createResumeFilename(resumeName);
+  }
+
+  async function handleDownload(format) {
+    setDownloadError("");
+
+    if (!fitReport?.fits) {
+      setDownloadError(
+        "Review the resume before downloading. It still cannot safely fit within two pages."
+      );
+
+      return;
+    }
+
+    if (!exportData) {
+      setDownloadError("The resume document is still being prepared.");
+
+      return;
+    }
+
+    const filename = getDownloadFilename();
+
+    setDownloadingFormat(format);
+
+    try {
+      if (format === "pdf") {
+        await downloadResumeAsPdf({
+          exportData,
+
+          filename,
+        });
+
+        return;
+      }
+
+      if (format === "docx") {
+        await downloadResumeAsDocx({
+          exportData,
+
+          filename,
+        });
+      }
+    } catch (error) {
+      setDownloadError(
+        error.message || "Unable to download the resume. Please try again."
+      );
+    } finally {
+      setDownloadingFormat("");
+    }
+  }
+
   async function handleLogout() {
     setLogoutError("");
 
@@ -140,6 +219,8 @@ function ResumeGenerator() {
     fitReport?.pageCount === 2
       ? Math.round((fitReport.lastPageFillRatio ?? 0) * 100)
       : 0;
+
+  const canDownload = Boolean(resume && fitReport?.fits && exportData);
 
   return (
     <div className="site-shell">
@@ -192,6 +273,28 @@ function ResumeGenerator() {
                   </span>
                 )}
 
+                <button
+                  type="button"
+                  className="button button-small button-outline resume-generator-download-button"
+                  onClick={() => handleDownload("pdf")}
+                  disabled={!canDownload || Boolean(downloadingFormat)}
+                >
+                  {downloadingFormat === "pdf"
+                    ? "Creating PDF..."
+                    : "Download PDF"}
+                </button>
+
+                <button
+                  type="button"
+                  className="button button-small button-outline resume-generator-download-button"
+                  onClick={() => handleDownload("docx")}
+                  disabled={!canDownload || Boolean(downloadingFormat)}
+                >
+                  {downloadingFormat === "docx"
+                    ? "Creating DOCX..."
+                    : "Download DOCX"}
+                </button>
+
                 <Link
                   to={routes.profile}
                   className="button button-small button-outline"
@@ -203,11 +306,21 @@ function ResumeGenerator() {
 
             <div className="resume-generator-preview">
               <HarvardResume
+                exportId={RESUME_EXPORT_ID}
                 parsedData={resume.parsed_data}
                 profileContact={profileContact}
                 onFitChange={handleFitChange}
+                onExportDataChange={handleExportDataChange}
               />
             </div>
+
+            {downloadError && (
+              <div className="resume-generator-page-warning" role="alert">
+                <strong>Download unavailable</strong>
+
+                <span>{downloadError}</span>
+              </div>
+            )}
 
             {fitReport?.layoutMode === "two-page-healthy" && (
               <div className="resume-generator-fit-guidance" role="status">

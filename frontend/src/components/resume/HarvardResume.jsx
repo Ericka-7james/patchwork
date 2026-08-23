@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { RESUME_GENERATOR_CONTENT } from "../../content/pages/resumeGeneratorContent";
 
@@ -24,6 +24,8 @@ function HarvardResume({
   parsedData = EMPTY_OBJECT,
   profileContact,
   onFitChange,
+  onExportDataChange,
+  exportId = "harvard-resume-export",
 }) {
   const { sections } = RESUME_GENERATOR_CONTENT.document;
 
@@ -206,8 +208,56 @@ function HarvardResume({
       ? fitState.pageKeys
       : [blocks.map((block) => block.key)];
 
+  useEffect(() => {
+    if (!fitState.settled || fitState.pageKeys.length === 0) {
+      return;
+    }
+
+    onExportDataChange?.({
+      name,
+
+      contactItems,
+
+      summary,
+
+      education,
+
+      experience: visibleExperience,
+
+      projects: visibleProjects,
+
+      skills: visibleSkillEntries,
+
+      certifications,
+
+      sections,
+
+      pageKeys: fitState.pageKeys,
+
+      fitLevel,
+
+      density: fitState.density,
+    });
+  }, [
+    certifications,
+    contactItems,
+    education,
+    fitLevel,
+    fitState.density,
+    fitState.pageKeys,
+    fitState.settled,
+    name,
+    onExportDataChange,
+    sections,
+    summary,
+    visibleExperience,
+    visibleProjects,
+    visibleSkillEntries,
+  ]);
+
   return (
     <article
+      id={exportId}
       ref={documentRef}
       className="harvard-resume-document"
       data-fit={fitLevel}

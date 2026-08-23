@@ -243,6 +243,74 @@
   color: var(--brown-dark);
 }
 
+.resume-generator-download-button {
+  white-space: nowrap;
+}
+
+.resume-generator-toolbar-actions .button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.resume-generator-download-button {
+  white-space: nowrap;
+}
+
+.resume-generator-toolbar-actions .button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  transform: none;
+}
+
+@media (max-width: 900px) {
+  .resume-generator-toolbar-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 760px) {
+  .resume-generator-toolbar-actions {
+    justify-content: stretch;
+  }
+
+  .resume-generator-toolbar-actions .resume-generator-page-count {
+    width: 100%;
+    text-align: center;
+  }
+
+  .resume-generator-toolbar-actions .button {
+    min-width: calc(50% - 5px);
+  }
+}
+
+@media (max-width: 900px) {
+  .resume-generator-toolbar {
+    align-items: flex-start;
+  }
+
+  .resume-generator-toolbar-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+@media (max-width: 760px) {
+  .resume-generator-toolbar-actions {
+    justify-content: stretch;
+  }
+
+  .resume-generator-toolbar-actions .resume-generator-page-count {
+    width: 100%;
+    text-align: center;
+  }
+
+  .resume-generator-toolbar-actions .button {
+    min-width: calc(50% - 5px);
+  }
+}
+
 @media (max-width: 760px) {
   .resume-generator-main {
     width: min(calc(100% - 28px), var(--content-width));
