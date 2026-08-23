@@ -16,7 +16,7 @@ import {
 
 export function useHarvardResumeLayout({
   documentRef,
-  blocksRef,
+  blocks,
   sourceSignature,
   skillEntries,
   projects,
@@ -55,8 +55,6 @@ export function useHarvardResumeLayout({
 
       return;
     }
-
-    const blocks = blocksRef.current ?? [];
 
     const documentElement = documentRef.current;
 
@@ -108,7 +106,20 @@ export function useHarvardResumeLayout({
       heights.set(key, element.getBoundingClientRect().height);
     });
 
-    const result = packBlocks(blocks, heights, availableHeight);
+    /*
+     * `blocks` represents all source blocks.
+     *
+     * The measurement area renders only the currently visible fitted blocks.
+     * Filtering here means anything PatchWork has hidden or trimmed is no
+     * longer included in pagination calculations.
+     */
+    const measuredBlocks = blocks.filter((block) => heights.has(block.key));
+
+    if (measuredBlocks.length === 0) {
+      return;
+    }
+
+    const result = packBlocks(measuredBlocks, heights, availableHeight);
 
     const pageCount = result.pages.length;
 
@@ -474,7 +485,7 @@ export function useHarvardResumeLayout({
       });
     }
   }, [
-    blocksRef,
+    blocks,
     documentRef,
     experience,
     fitLevel,

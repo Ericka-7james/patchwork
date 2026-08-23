@@ -11,13 +11,21 @@ const EMPTY_ARRAY = Object.freeze([]);
 function createRect(height = 0) {
   return {
     height,
+
     width: 0,
+
     top: 0,
+
     right: 0,
+
     bottom: height,
+
     left: 0,
+
     x: 0,
+
     y: 0,
+
     toJSON: () => {},
   };
 }
@@ -33,16 +41,15 @@ function LayoutHarness({
 }) {
   const documentRef = useRef(null);
 
-  const blocksRef = useRef(blocks);
-
-  blocksRef.current = blocks;
-
   const sourceSignature = useMemo(
     () =>
       JSON.stringify({
         skills,
+
         projects,
+
         experience,
+
         experienceLimits,
       }),
     [experience, experienceLimits, projects, skills]
@@ -51,7 +58,7 @@ function LayoutHarness({
   const { fitState, fitLevel } = useHarvardResumeLayout({
     documentRef,
 
-    blocksRef,
+    blocks,
 
     sourceSignature,
 
@@ -186,6 +193,7 @@ describe("useHarvardResumeLayout", () => {
     mockLayout({
       heights: {
         header: 300,
+
         summary: 200,
       },
     });
@@ -212,7 +220,9 @@ describe("useHarvardResumeLayout", () => {
     expect(onFitChange).toHaveBeenCalledWith(
       expect.objectContaining({
         fits: true,
+
         pageCount: 1,
+
         layoutMode: "one-page",
       })
     );
@@ -222,6 +232,7 @@ describe("useHarvardResumeLayout", () => {
     mockLayout({
       heights: {
         header: 300,
+
         summary: 250,
       },
     });
@@ -253,6 +264,7 @@ describe("useHarvardResumeLayout", () => {
     mockLayout({
       heights: {
         first: 700,
+
         second: 500,
       },
     });
@@ -290,6 +302,7 @@ describe("useHarvardResumeLayout", () => {
     mockLayout({
       heights: {
         first: 700,
+
         second: 440,
       },
     });
@@ -323,6 +336,7 @@ describe("useHarvardResumeLayout", () => {
     mockLayout({
       heights: {
         first: 700,
+
         second: 300,
       },
     });
@@ -353,8 +367,11 @@ describe("useHarvardResumeLayout", () => {
   it("starts with all skills available", () => {
     const skills = [
       ["One", ["1"]],
+
       ["Two", ["2"]],
+
       ["Three", ["3"]],
+
       ["Four", ["4"]],
     ];
 
@@ -386,6 +403,7 @@ describe("useHarvardResumeLayout", () => {
 
     const secondSkills = [
       ["One", ["1"]],
+
       ["Two", ["2"]],
     ];
 

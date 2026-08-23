@@ -144,10 +144,6 @@ function ContactModal({ contact, onClose, onApply }) {
     const query = draft.location.trim();
 
     if (query.length < 2 || !isLocationFocused) {
-      setLocationSuggestions([]);
-
-      setIsLoadingLocations(false);
-
       return undefined;
     }
 
@@ -187,6 +183,11 @@ function ContactModal({ contact, onClose, onApply }) {
   function handleFieldChange(event) {
     const { name, value } = event.target;
 
+    if (name === "location") {
+      setLocationSuggestions([]);
+      setIsLoadingLocations(false);
+    }
+
     setDraft((currentDraft) => ({
       ...currentDraft,
 
@@ -216,6 +217,8 @@ function ContactModal({ contact, onClose, onApply }) {
     }));
 
     setLocationSuggestions([]);
+
+    setIsLoadingLocations(false);
 
     setIsLocationFocused(false);
   }
@@ -323,7 +326,11 @@ function ContactModal({ contact, onClose, onApply }) {
                 onChange={handleFieldChange}
                 onFocus={() => setIsLocationFocused(true)}
                 onBlur={() => {
-                  window.setTimeout(() => setIsLocationFocused(false), 120);
+                  window.setTimeout(() => {
+                    setIsLocationFocused(false);
+                    setLocationSuggestions([]);
+                    setIsLoadingLocations(false);
+                  }, 120);
                 }}
                 disabled={isSaving}
               />

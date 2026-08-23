@@ -31,8 +31,6 @@ function HarvardResume({
 
   const documentRef = useRef(null);
 
-  const blocksRef = useRef([]);
-
   const name = cleanText(parsedData.name);
 
   const contactItems = useMemo(
@@ -109,10 +107,43 @@ function HarvardResume({
     ]
   );
 
+  /*
+   * These represent every block available before PatchWork applies automatic
+   * page-fit reductions.
+   *
+   * The layout hook receives these directly instead of reading a mutable ref
+   * during render.
+   */
+  const sourceBlocks = useMemo(
+    () =>
+      buildHarvardResumeBlocks({
+        name,
+        contactItems,
+        summary,
+        education,
+        experience,
+        projects,
+        skills: skillEntries,
+        certifications,
+        sections,
+      }),
+    [
+      certifications,
+      contactItems,
+      education,
+      experience,
+      name,
+      projects,
+      sections,
+      skillEntries,
+      summary,
+    ]
+  );
+
   const { fitState, fitLevel } = useHarvardResumeLayout({
     documentRef,
 
-    blocksRef,
+    blocks: sourceBlocks,
 
     sourceSignature,
 
@@ -195,8 +226,6 @@ function HarvardResume({
       visibleSkillEntries,
     ]
   );
-
-  blocksRef.current = blocks;
 
   const blockMap = useMemo(
     () => new Map(blocks.map((block) => [block.key, block])),
