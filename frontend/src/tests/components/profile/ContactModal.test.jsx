@@ -1,8 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 
 import userEvent from "@testing-library/user-event";
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ContactModal from "../../../components/profile/ContactModal";
 
@@ -14,6 +20,12 @@ vi.mock("../../../services/locationService", () => ({
   getCitySuggestions: getCitySuggestionsMock,
 }));
 
+/**
+ * Creates representative contact information for modal tests.
+ *
+ * @param {Object} overrides Values that should replace fixture defaults.
+ * @return {Object} Contact fixture.
+ */
 function createContact(overrides = {}) {
   return {
     location: "Atlanta, GA",
@@ -23,8 +35,35 @@ function createContact(overrides = {}) {
     github: "github.com/patchuser",
     website: "patchwork.dev",
     portfolio: "portfolio.patchwork.dev",
+
     other: ["U.S. Citizen", "Eligible for clearance"],
+
     ...overrides,
+  };
+}
+
+/**
+ * Creates a manually controlled asynchronous promise.
+ *
+ * @return {{
+ *   promise: Promise<unknown>,
+ *   resolve: Function,
+ *   reject: Function
+ * }} Deferred promise controls.
+ */
+function createDeferredPromise() {
+  let resolve;
+  let reject;
+
+  const promise = new Promise((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+
+  return {
+    promise,
+    resolve,
+    reject,
   };
 }
 
@@ -74,7 +113,7 @@ describe("ContactModal", () => {
   it("submits trimmed and normalized contact information", async () => {
     const user = userEvent.setup();
 
-    const onApply = vi.fn().mockResolvedValue();
+    const onApply = vi.fn().mockResolvedValue(undefined);
 
     render(
       <ContactModal
@@ -113,7 +152,9 @@ describe("ContactModal", () => {
     expect(onApply).toHaveBeenCalledWith(
       expect.objectContaining({
         location: "Huntsville, AL",
+
         email: "new@example.com",
+
         other: ["U.S. Citizen", "Clearance eligible"],
       })
     );
@@ -427,5 +468,148 @@ describe("ContactModal", () => {
     expect(screen.getByLabelText(/other contact information/i)).toHaveValue("");
 
     expect(screen.getByText("0/50")).toBeInTheDocument();
+  });
+
+  it("locks the contact editor while saving", async () => {
+    const deferred = createDeferredPromise();
+
+    render(
+      <ContactModal
+        contact={createContact()}
+        onClose={vi.fn()}
+        onApply={() => deferred.promise}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /save contact/i,
+      })
+    );
+
+    expect(screen.getByRole("dialog")).toHaveAttribute("aria-busy", "true");
+
+    expect(screen.getByLabelText(/city and state/i)).toBeDisabled();
+
+    expect(screen.getByLabelText(/email/i)).toBeDisabled();
+
+    expect(
+      screen.getByRole("button", {
+        name: /cancel/i,
+      })
+    ).toBeDisabled();
+
+    expect(
+      screen.getByRole("button", {
+        name: /save contact/i,
+      })
+    ).toBeDisabled();
+
+    await act(async () => {
+      deferred.resolve();
+      await deferred.promise;
+    });
+
+    expect(screen.getByRole("dialog")).toHaveAttribute("aria-busy", "false");
+  });
+
+  it("cannot be closed with Escape while saving", async () => {
+    const deferred = createDeferredPromise();
+
+    const onClose = vi.fn();
+
+    render(
+      <ContactModal
+        contact={createContact()}
+        onClose={onClose}
+        onApply={() => deferred.promise}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /save contact/i,
+      })
+    );
+
+    fireEvent.keyDown(window, {
+      key: "Escape",
+    });
+
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => {
+      deferred.resolve();
+      await deferred.promise;
+    });
+  });
+
+  it("does not close from the overlay while saving", async () => {
+    const deferred = createDeferredPromise();
+
+    const onClose = vi.fn();
+
+    const { container } = render(
+      <ContactModal
+        contact={createContact()}
+        onClose={onClose}
+        onApply={() => deferred.promise}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /save contact/i,
+      })
+    );
+
+    fireEvent.mouseDown(container.querySelector(".contact-modal-overlay"));
+
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => {
+      deferred.resolve();
+      await deferred.promise;
+    });
+  });
+
+  it("unlocks the editor when saving fails", async () => {
+    const onApply = vi
+      .fn()
+      .mockRejectedValue(new Error("Unable to save contact."));
+
+    render(
+      <ContactModal
+        contact={createContact()}
+        onClose={vi.fn()}
+        onApply={async (contact) => {
+          try {
+            await onApply(contact);
+          } catch {
+            // The parent owns displaying the save error.
+          }
+        }}
+      />
+    );
+
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: /save contact/i,
+        })
+      );
+    });
+
+    expect(onApply).toHaveBeenCalledOnce();
+
+    expect(screen.getByRole("dialog")).toHaveAttribute("aria-busy", "false");
+
+    expect(
+      screen.getByRole("button", {
+        name: /save contact/i,
+      })
+    ).not.toBeDisabled();
+
+    expect(screen.getByLabelText(/city and state/i)).not.toBeDisabled();
   });
 });

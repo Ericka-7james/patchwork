@@ -1,21 +1,52 @@
 import { useEffect, useState } from "react";
+
 import LoadingOverlay from "../common/LoadingOverlay";
+
+import { PROFILE_MODAL_CONTENT } from "../../content/profile/profileModalContent";
+
 import "./styles/ExperienceModal.css";
 
+/**
+ * Creates a safe editable copy of an experience entry.
+ *
+ * @param {*} experience Source experience.
+ * @return {Object} Editable experience draft.
+ */
 function createDraft(experience) {
   return {
     ...experience,
+
     heading: typeof experience?.heading === "string" ? experience.heading : "",
+
     bullets: Array.isArray(experience?.bullets) ? [...experience.bullets] : [],
+
     hidden: experience?.hidden === true,
   };
 }
 
+/**
+ * Displays an editor for a single resume experience entry.
+ *
+ * Users can edit the heading and bullets, add or remove bullets, and control
+ * whether the experience appears on the generated resume. The editor is locked
+ * while changes are being persisted.
+ *
+ * @param {Object} props Component properties.
+ * @param {Object|null} props.experience Experience being edited.
+ * @param {Function} props.onClose Closes the modal.
+ * @param {Function} props.onApply Persists the edited experience.
+ * @return {JSX.Element|null} Experience editor or null without an experience.
+ */
 function ExperienceModal({ experience, onClose, onApply }) {
+  const content = PROFILE_MODAL_CONTENT.experience;
+
   const [draft, setDraft] = useState(() => createDraft(experience));
 
   const [isSaving, setIsSaving] = useState(false);
 
+  /*
+   * Escape closes the editor only when no save operation is active.
+   */
   useEffect(() => {
     function handleKeyDown(event) {
       if (event.key === "Escape" && !isSaving) {
@@ -54,7 +85,6 @@ function ExperienceModal({ experience, onClose, onApply }) {
   function handleAddBullet() {
     setDraft((currentDraft) => ({
       ...currentDraft,
-
       bullets: [...currentDraft.bullets, ""],
     }));
   }
@@ -76,6 +106,14 @@ function ExperienceModal({ experience, onClose, onApply }) {
     }));
   }
 
+  /**
+   * Cleans and persists the current experience draft.
+   *
+   * Empty bullets are removed before the draft is sent to the parent.
+   *
+   * @param {React.FormEvent<HTMLFormElement>} event Submit event.
+   * @return {Promise<void>}
+   */
   async function handleSubmit(event) {
     event.preventDefault();
 
@@ -91,7 +129,6 @@ function ExperienceModal({ experience, onClose, onApply }) {
 
     const nextExperience = {
       ...draft,
-
       heading,
 
       bullets: draft.bullets
@@ -110,6 +147,11 @@ function ExperienceModal({ experience, onClose, onApply }) {
     }
   }
 
+  /**
+   * Closes the modal when the background itself is pressed.
+   *
+   * @param {React.MouseEvent<HTMLDivElement>} event Mouse event.
+   */
   function handleOverlayMouseDown(event) {
     if (event.target === event.currentTarget && !isSaving) {
       onClose();
@@ -128,19 +170,22 @@ function ExperienceModal({ experience, onClose, onApply }) {
         aria-labelledby="experience-modal-title"
         aria-busy={isSaving}
       >
-        <LoadingOverlay isLoading={isSaving} message="Saving your changes..." />
+        <LoadingOverlay
+          isLoading={isSaving}
+          message={content.messages.saving}
+        />
 
         <div className="experience-modal-header">
           <div>
-            <span className="experience-modal-eyebrow">Work experience</span>
+            <span className="experience-modal-eyebrow">{content.eyebrow}</span>
 
-            <h2 id="experience-modal-title">Edit experience</h2>
+            <h2 id="experience-modal-title">{content.title}</h2>
           </div>
 
           <button
             type="button"
             className="experience-modal-close"
-            aria-label="Close experience editor"
+            aria-label={content.actions.close}
             onClick={onClose}
             disabled={isSaving}
           >
@@ -150,7 +195,7 @@ function ExperienceModal({ experience, onClose, onApply }) {
 
         <form className="experience-modal-form" onSubmit={handleSubmit}>
           <label className="experience-modal-field">
-            <span>Experience heading</span>
+            <span>{content.fields.heading}</span>
 
             <textarea
               value={draft.heading}
@@ -163,7 +208,7 @@ function ExperienceModal({ experience, onClose, onApply }) {
 
           <div className="experience-modal-bullets">
             <div className="experience-modal-section-heading">
-              <span>Bullet points</span>
+              <span>{content.fields.bullets}</span>
 
               <button
                 type="button"
@@ -171,7 +216,7 @@ function ExperienceModal({ experience, onClose, onApply }) {
                 onClick={handleAddBullet}
                 disabled={isSaving}
               >
-                Add bullet
+                {content.actions.addBullet}
               </button>
             </div>
 
@@ -196,17 +241,19 @@ function ExperienceModal({ experience, onClose, onApply }) {
                       type="button"
                       className="experience-modal-remove"
                       onClick={() => handleRemoveBullet(index)}
-                      aria-label={`Remove bullet ${index + 1}`}
+                      aria-label={`${content.actions.removeBullet} bullet ${
+                        index + 1
+                      }`}
                       disabled={isSaving}
                     >
-                      Remove
+                      {content.actions.removeBullet}
                     </button>
                   </div>
                 ))}
               </div>
             ) : (
               <p className="experience-modal-empty">
-                No bullet points yet. Add one when you are ready.
+                {content.messages.emptyBullets}
               </p>
             )}
           </div>
@@ -218,7 +265,9 @@ function ExperienceModal({ experience, onClose, onApply }) {
               onClick={handleVisibilityToggle}
               disabled={isSaving}
             >
-              {draft.hidden ? "Show on resume" : "Hide from resume"}
+              {draft.hidden
+                ? content.actions.showOnResume
+                : content.actions.hideFromResume}
             </button>
 
             <div className="experience-modal-footer-actions">
@@ -228,7 +277,7 @@ function ExperienceModal({ experience, onClose, onApply }) {
                 onClick={onClose}
                 disabled={isSaving}
               >
-                Cancel
+                {content.actions.cancel}
               </button>
 
               <button
@@ -236,7 +285,7 @@ function ExperienceModal({ experience, onClose, onApply }) {
                 className="button button-small"
                 disabled={!draft.heading.trim() || isSaving}
               >
-                Done
+                {content.actions.done}
               </button>
             </div>
           </div>

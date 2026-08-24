@@ -2,121 +2,38 @@ import { useEffect, useState } from "react";
 
 import LoadingOverlay from "../common/LoadingOverlay";
 
+import { PROFILE_MODAL_CONTENT } from "../../content/profile/profileModalContent";
+
 import { getCitySuggestions } from "../../services/locationService";
+
+import {
+  createContactDraft,
+  normalizeLocation,
+  normalizeOtherDraft,
+  OTHER_ITEM_MAX_LENGTH,
+  OTHER_MAX_ITEMS,
+  splitOtherItems,
+} from "./contactModalUtils";
 
 import "./styles/ContactModal.css";
 
-const OTHER_MAX_ITEMS = 2;
-const OTHER_ITEM_MAX_LENGTH = 50;
-
-const CONTACT_FIELDS = [
-  {
-    key: "email",
-    label: "Email",
-    placeholder: "you@example.com",
-    type: "email",
-  },
-  {
-    key: "phone",
-    label: "Phone",
-    placeholder: "(555) 123-4567",
-    type: "tel",
-  },
-  {
-    key: "linkedin",
-    label: "LinkedIn",
-    placeholder: "linkedin.com/in/username",
-    type: "text",
-  },
-  {
-    key: "github",
-    label: "GitHub",
-    placeholder: "github.com/username",
-    type: "text",
-  },
-  {
-    key: "website",
-    label: "Website",
-    placeholder: "yourwebsite.com",
-    type: "text",
-  },
-  {
-    key: "portfolio",
-    label: "Portfolio",
-    placeholder: "portfolio.example.com",
-    type: "text",
-  },
-];
-
-function normalizeLocation(value) {
-  const cleaned = value.trim().replace(/\s+/g, " ");
-
-  if (!cleaned) {
-    return "";
-  }
-
-  const match = cleaned.match(/^(.+?)(?:\s*,\s*|\s+)([A-Za-z]{2})$/);
-
-  if (!match) {
-    return cleaned;
-  }
-
-  return `${match[1].trim()}, ${match[2].toUpperCase()}`;
-}
-
-function normalizeOtherDraft(value) {
-  return value
-    .replace(/,/g, "\n")
-    .split("\n")
-    .slice(0, OTHER_MAX_ITEMS)
-    .map((item) => item.slice(0, OTHER_ITEM_MAX_LENGTH))
-    .join("\n");
-}
-
-function splitOtherItems(value) {
-  return value
-    .split(/[\n,]+/)
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .slice(0, OTHER_MAX_ITEMS)
-    .map((item) => item.slice(0, OTHER_ITEM_MAX_LENGTH));
-}
-
-function createDraft(contact) {
-  const source =
-    contact && typeof contact === "object" && !Array.isArray(contact)
-      ? contact
-      : {};
-
-  return {
-    location: typeof source.location === "string" ? source.location : "",
-
-    email: typeof source.email === "string" ? source.email : "",
-
-    phone: typeof source.phone === "string" ? source.phone : "",
-
-    linkedin: typeof source.linkedin === "string" ? source.linkedin : "",
-
-    github: typeof source.github === "string" ? source.github : "",
-
-    website: typeof source.website === "string" ? source.website : "",
-
-    portfolio: typeof source.portfolio === "string" ? source.portfolio : "",
-
-    other: Array.isArray(source.other)
-      ? source.other
-          .filter((item) => typeof item === "string")
-          .map((item) => item.trim())
-          .filter(Boolean)
-          .slice(0, OTHER_MAX_ITEMS)
-          .map((item) => item.slice(0, OTHER_ITEM_MAX_LENGTH))
-          .join("\n")
-      : "",
-  };
-}
-
+/**
+ * Displays the editable resume contact-information modal.
+ *
+ * The modal maintains a local draft, normalizes persisted contact values, and
+ * provides debounced city suggestions while the location field is focused.
+ * All controls are locked while changes are being saved.
+ *
+ * @param {Object} props Component properties.
+ * @param {Object|null} props.contact Existing contact information.
+ * @param {Function} props.onClose Closes the modal.
+ * @param {Function} props.onApply Persists updated contact information.
+ * @return {JSX.Element} Contact-information editor.
+ */
 function ContactModal({ contact, onClose, onApply }) {
-  const [draft, setDraft] = useState(() => createDraft(contact));
+  const content = PROFILE_MODAL_CONTENT.contact;
+
+  const [draft, setDraft] = useState(() => createContactDraft(contact));
 
   const [isSaving, setIsSaving] = useState(false);
 
@@ -126,6 +43,9 @@ function ContactModal({ contact, onClose, onApply }) {
 
   const [isLocationFocused, setIsLocationFocused] = useState(false);
 
+  /*
+   * Escape closes the modal only when a save operation is not active.
+   */
   useEffect(() => {
     function handleKeyDown(event) {
       if (event.key === "Escape" && !isSaving) {
@@ -140,6 +60,10 @@ function ContactModal({ contact, onClose, onApply }) {
     };
   }, [isSaving, onClose]);
 
+  /*
+   * Debounce city suggestion requests while the location field is active.
+   * Stale requests are ignored when the query changes or the effect cleans up.
+   */
   useEffect(() => {
     const query = draft.location.trim();
 
@@ -212,17 +136,20 @@ function ContactModal({ contact, onClose, onApply }) {
   function handleLocationSelect(suggestion) {
     setDraft((currentDraft) => ({
       ...currentDraft,
-
       location: suggestion,
     }));
 
     setLocationSuggestions([]);
-
     setIsLoadingLocations(false);
-
     setIsLocationFocused(false);
   }
 
+  /**
+   * Normalizes and persists the current contact draft.
+   *
+   * @param {React.FormEvent<HTMLFormElement>} event Submit event.
+   * @return {Promise<void>}
+   */
   async function handleSubmit(event) {
     event.preventDefault();
 
@@ -232,19 +159,12 @@ function ContactModal({ contact, onClose, onApply }) {
 
     const nextContact = {
       location: normalizeLocation(draft.location),
-
       email: draft.email.trim(),
-
       phone: draft.phone.trim(),
-
       linkedin: draft.linkedin.trim(),
-
       github: draft.github.trim(),
-
       website: draft.website.trim(),
-
       portfolio: draft.portfolio.trim(),
-
       other: splitOtherItems(draft.other),
     };
 
@@ -257,6 +177,11 @@ function ContactModal({ contact, onClose, onApply }) {
     }
   }
 
+  /**
+   * Closes the modal when the background itself is pressed.
+   *
+   * @param {React.MouseEvent<HTMLDivElement>} event Mouse event.
+   */
   function handleOverlayMouseDown(event) {
     if (event.target === event.currentTarget && !isSaving) {
       onClose();
@@ -285,22 +210,22 @@ function ContactModal({ contact, onClose, onApply }) {
       >
         <LoadingOverlay
           isLoading={isSaving}
-          message="Saving your contact information..."
+          message={content.messages.saving}
         />
 
         <div className="contact-modal-header">
           <div>
-            <span className="contact-modal-eyebrow">User&apos;s Contact</span>
+            <span className="contact-modal-eyebrow">{content.eyebrow}</span>
 
-            <h2 id="contact-modal-title">Edit contact information</h2>
+            <h2 id="contact-modal-title">{content.title}</h2>
 
-            <p>Choose the contact details you want shown on your resume.</p>
+            <p>{content.description}</p>
           </div>
 
           <button
             type="button"
             className="contact-modal-close"
-            aria-label="Close contact editor"
+            aria-label={content.actions.close}
             onClick={onClose}
             disabled={isSaving}
           >
@@ -310,14 +235,14 @@ function ContactModal({ contact, onClose, onApply }) {
 
         <form className="contact-modal-form" onSubmit={handleSubmit}>
           <label className="contact-modal-field contact-modal-location">
-            <span>City and state</span>
+            <span>{content.location.label}</span>
 
             <div className="contact-location-control">
               <input
                 type="text"
                 name="location"
                 value={draft.location}
-                placeholder="Atlanta, GA"
+                placeholder={content.location.placeholder}
                 autoComplete="off"
                 maxLength={80}
                 role="combobox"
@@ -336,7 +261,9 @@ function ContactModal({ contact, onClose, onApply }) {
               />
 
               {isLoadingLocations && (
-                <span className="contact-location-loading">Searching…</span>
+                <span className="contact-location-loading">
+                  {content.location.searching}
+                </span>
               )}
 
               {isLocationFocused && locationSuggestions.length > 0 && (
@@ -359,20 +286,18 @@ function ContactModal({ contact, onClose, onApply }) {
                     >
                       <span>{suggestion}</span>
 
-                      <small>City</small>
+                      <small>{content.location.suggestionType}</small>
                     </button>
                   ))}
                 </div>
               )}
             </div>
 
-            <small>
-              City and state only. We&apos;ll format it as City, ST.
-            </small>
+            <small>{content.location.helper}</small>
           </label>
 
           <div className="contact-modal-fields">
-            {CONTACT_FIELDS.map((field) => (
+            {content.fields.map((field) => (
               <label className="contact-modal-field" key={field.key}>
                 <span>{field.label}</span>
 
@@ -391,13 +316,9 @@ function ContactModal({ contact, onClose, onApply }) {
           <div className="contact-modal-other">
             <div className="contact-modal-field-heading">
               <div>
-                <span>Other contact information</span>
+                <span>{content.other.label}</span>
 
-                <p>
-                  Add up to two short resume details, such as &ldquo;U.S.
-                  Citizen&rdquo; or &ldquo;Clearance eligible&rdquo;. Press
-                  Enter or type a comma to start the next detail.
-                </p>
+                <p>{content.other.helper}</p>
               </div>
 
               <span className="contact-modal-item-count">
@@ -408,12 +329,12 @@ function ContactModal({ contact, onClose, onApply }) {
             <div className="contact-modal-other-control">
               <textarea
                 name="other"
-                aria-label="Other contact information"
+                aria-label={content.other.label}
                 value={draft.other}
                 onChange={handleFieldChange}
                 onKeyDown={handleOtherKeyDown}
                 rows={3}
-                placeholder={"U.S. Citizen\nClearance eligible"}
+                placeholder={content.other.placeholder}
                 disabled={isSaving}
               />
 
@@ -433,7 +354,7 @@ function ContactModal({ contact, onClose, onApply }) {
               onClick={onClose}
               disabled={isSaving}
             >
-              Cancel
+              {content.actions.cancel}
             </button>
 
             <button
@@ -441,7 +362,7 @@ function ContactModal({ contact, onClose, onApply }) {
               className="button button-small"
               disabled={isSaving}
             >
-              Save contact
+              {content.actions.save}
             </button>
           </div>
         </form>
