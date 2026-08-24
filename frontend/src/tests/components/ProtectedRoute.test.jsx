@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
 import { render, screen } from "@testing-library/react";
+
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+
 import ProtectedRoute from "../../components/ProtectedRoute";
 
 const { useAuthMock } = vi.hoisted(() => ({
@@ -11,6 +14,9 @@ vi.mock("../../context/useAuth", () => ({
   useAuth: useAuthMock,
 }));
 
+/**
+ * Renders ProtectedRoute with protected and public test destinations.
+ */
 function renderProtectedRoute() {
   render(
     <MemoryRouter initialEntries={["/dashboard"]}>
@@ -30,7 +36,7 @@ describe("ProtectedRoute", () => {
     useAuthMock.mockReset();
   });
 
-  it("shows a loading message while authentication is loading", () => {
+  it("shows a full-screen loading overlay while authentication is loading", () => {
     useAuthMock.mockReturnValue({
       user: null,
       isLoading: true,
@@ -38,9 +44,34 @@ describe("ProtectedRoute", () => {
 
     renderProtectedRoute();
 
+    const loadingStatus = screen.getByRole("status");
+
+    expect(loadingStatus).toHaveTextContent(/loading your patchwork account/i);
+
+    expect(loadingStatus).toHaveClass("loading-overlay-fullscreen");
+
     expect(
-      screen.getByText(/loading your patchwork account/i)
-    ).toBeInTheDocument();
+      screen.queryByRole("heading", {
+        name: /protected dashboard/i,
+      })
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps showing the loading state until authentication finishes", () => {
+    useAuthMock.mockReturnValue({
+      user: {
+        id: "user-123",
+      },
+      isLoading: true,
+    });
+
+    renderProtectedRoute();
+
+    const loadingStatus = screen.getByRole("status");
+
+    expect(loadingStatus).toHaveTextContent(/loading your patchwork account/i);
+
+    expect(loadingStatus).toHaveClass("loading-overlay-fullscreen");
 
     expect(
       screen.queryByRole("heading", {
@@ -85,5 +116,13 @@ describe("ProtectedRoute", () => {
         name: /protected dashboard/i,
       })
     ).toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("heading", {
+        name: /login page/i,
+      })
+    ).not.toBeInTheDocument();
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 });

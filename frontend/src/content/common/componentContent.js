@@ -45,6 +45,10 @@ export const COMPONENT_CONTENT = {
     owner: "Ericka James",
   },
 
+  loadingOverlay: {
+    defaultMessage: "Loading...",
+  },
+
   protectedRoute: {
     loadingMessage: "Loading your PatchWork account...",
     loginRoute: "/login",

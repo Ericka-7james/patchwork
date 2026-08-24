@@ -1,8 +1,25 @@
 import { useEffect, useState } from "react";
+
+import { COMPONENT_CONTENT } from "../../content/common/componentContent";
+
 import "./styles/LoadingOverlay.css";
 
+/** Default delay before a loading overlay becomes visible. */
 const DEFAULT_DELAY = 300;
 
+/**
+ * Renders the delayed portion of the loading overlay.
+ *
+ * Delaying the overlay prevents brief operations from flashing a loading
+ * indicator on screen. Operations that exceed the configured delay receive
+ * the full loading treatment.
+ *
+ * @param {Object} props Component properties.
+ * @param {string} props.message Loading message displayed to the user.
+ * @param {number} props.delay Delay in milliseconds before rendering.
+ * @param {boolean} props.fullScreen Whether the overlay fills the viewport.
+ * @return {JSX.Element|null} Loading overlay after the delay has elapsed.
+ */
 function DelayedLoadingOverlay({ message, delay, fullScreen }) {
   const [shouldShow, setShouldShow] = useState(delay <= 0);
 
@@ -48,8 +65,24 @@ function DelayedLoadingOverlay({ message, delay, fullScreen }) {
   );
 }
 
+/**
+ * Displays the shared PatchWork loading indicator.
+ *
+ * The overlay waits briefly by default so fast operations do not cause visual
+ * flicker. A zero or negative delay renders the loading state immediately.
+ *
+ * The decorative PatchWork logo is hidden from assistive technology while the
+ * loading message is announced through the status region.
+ *
+ * @param {Object} props Component properties.
+ * @param {string} props.message Loading message displayed to the user.
+ * @param {boolean} props.isLoading Whether loading is currently active.
+ * @param {number} props.delay Delay in milliseconds before displaying.
+ * @param {boolean} props.fullScreen Whether the overlay fills the viewport.
+ * @return {JSX.Element|null} Loading indicator when loading is active.
+ */
 function LoadingOverlay({
-  message = "Loading...",
+  message = COMPONENT_CONTENT.loadingOverlay.defaultMessage,
   isLoading = true,
   delay = DEFAULT_DELAY,
   fullScreen = false,
@@ -58,6 +91,10 @@ function LoadingOverlay({
     return null;
   }
 
+  /*
+   * Remount the delayed renderer when the delay changes so its visibility
+   * state always corresponds to the current timing configuration.
+   */
   return (
     <DelayedLoadingOverlay
       key={delay}

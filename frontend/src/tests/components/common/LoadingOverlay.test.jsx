@@ -47,13 +47,31 @@ describe("LoadingOverlay", () => {
     expect(screen.getByText("Building your resume...")).toBeInTheDocument();
   });
 
-  it("uses the default loading message", () => {
+  it("shows immediately when delay is negative", () => {
+    render(
+      <LoadingOverlay isLoading delay={-1} message="Loading profile..." />
+    );
+
+    expect(screen.getByRole("status")).toHaveTextContent("Loading profile...");
+  });
+
+  it("uses the shared default loading message", () => {
     render(<LoadingOverlay isLoading delay={0} />);
 
     expect(screen.getByText("Loading...")).toBeInTheDocument();
   });
 
-  it("renders the PatchWork logo", () => {
+  it("exposes an accessible loading status", () => {
+    render(<LoadingOverlay isLoading delay={0} />);
+
+    const status = screen.getByRole("status");
+
+    expect(status).toHaveAttribute("aria-live", "polite");
+
+    expect(status).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("renders the PatchWork logo as decorative content", () => {
     render(<LoadingOverlay isLoading delay={0} />);
 
     const logo = document.querySelector(".loading-overlay-logo");
