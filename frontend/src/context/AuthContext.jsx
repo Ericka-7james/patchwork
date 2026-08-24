@@ -2,25 +2,24 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { supabase } from "../lib/supabase";
 
+import { getUserProfile, getUserResumeState } from "../services/authService";
+
 import AuthContext from "./AuthContextBase";
 
-const PROFILE_SELECT = [
-  "id",
-  "username",
-  "first_name",
-  "last_name",
-  "phone",
-  "resume_email",
-  "resume_phone",
-  "location",
-  "linkedin",
-  "github",
-  "website",
-  "portfolio",
-  "contact_other",
-  "contact_initialized",
-].join(", ");
-
+/**
+ * Provides shared authentication, profile, and resume state.
+ *
+ * The provider owns the current Supabase session and derives the active user
+ * from that session. Profile and resume state are loaded whenever the
+ * authenticated user changes.
+ *
+ * Consumers may explicitly refresh profile or resume state after mutations
+ * without reloading the full authentication session.
+ *
+ * @param {Object} props Component properties.
+ * @param {React.ReactNode} props.children Child application content.
+ * @return {JSX.Element} Authentication context provider.
+ */
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
 
@@ -38,6 +37,25 @@ export function AuthProvider({ children }) {
 
   const userId = user?.id ?? null;
 
+  /**
+   * Logs a structured Supabase query error.
+   *
+   * @param {string} message Description of the failed operation.
+   * @param {Object} error Supabase error object.
+   */
+  function logSupabaseError(message, error) {
+    console.error(message, {
+      message: error?.message,
+      code: error?.code,
+      details: error?.details,
+      hint: error?.hint,
+    });
+  }
+
+  /*
+   * Restore the current Supabase session and subscribe to authentication
+   * changes for the lifetime of the provider.
+   */
   useEffect(() => {
     let isActive = true;
 
@@ -81,11 +99,8 @@ export function AuthProvider({ children }) {
 
       if (!nextSession?.user) {
         setProfile(null);
-
         setHasResume(false);
-
         setIsProfileLoading(false);
-
         setIsResumeStateLoading(false);
       }
 
@@ -99,6 +114,11 @@ export function AuthProvider({ children }) {
     };
   }, []);
 
+  /**
+   * Reloads the authenticated user's profile.
+   *
+   * @return {Promise<Object|null>} Latest profile or null when unavailable.
+   */
   const refreshProfile = useCallback(async () => {
     if (!userId) {
       setProfile(null);
@@ -108,34 +128,30 @@ export function AuthProvider({ children }) {
 
     setIsProfileLoading(true);
 
-    const { data, error } = await supabase
-      .from("profiles")
-      .select(PROFILE_SELECT)
-      .eq("id", userId)
-      .single();
+    try {
+      const { data, error } = await getUserProfile(userId);
 
-    if (error) {
-      console.error("Unable to load user profile:", {
-        message: error.message,
-        code: error.code,
-        details: error.details,
-        hint: error.hint,
-      });
+      if (error) {
+        logSupabaseError("Unable to load user profile:", error);
 
-      setProfile(null);
+        setProfile(null);
 
+        return null;
+      }
+
+      setProfile(data);
+
+      return data;
+    } finally {
       setIsProfileLoading(false);
-
-      return null;
     }
-
-    setProfile(data);
-
-    setIsProfileLoading(false);
-
-    return data;
   }, [userId]);
 
+  /*
+   * Load profile data whenever authentication switches to a different user.
+   * The active flag prevents stale requests from updating provider state after
+   * the user changes or the provider unmounts.
+   */
   useEffect(() => {
     if (!userId) {
       return undefined;
@@ -144,23 +160,16 @@ export function AuthProvider({ children }) {
     let isActive = true;
 
     async function loadProfile() {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select(PROFILE_SELECT)
-        .eq("id", userId)
-        .single();
+      setIsProfileLoading(true);
+
+      const { data, error } = await getUserProfile(userId);
 
       if (!isActive) {
         return;
       }
 
       if (error) {
-        console.error("Unable to load user profile:", {
-          message: error.message,
-          code: error.code,
-          details: error.details,
-          hint: error.hint,
-        });
+        logSupabaseError("Unable to load user profile:", error);
 
         setProfile(null);
       } else {
@@ -177,6 +186,43 @@ export function AuthProvider({ children }) {
     };
   }, [userId]);
 
+  /**
+   * Reloads whether the authenticated user has a resume.
+   *
+   * @return {Promise<boolean>} Whether a resume record exists.
+   */
+  const refreshResumeState = useCallback(async () => {
+    if (!userId) {
+      setHasResume(false);
+
+      return false;
+    }
+
+    setIsResumeStateLoading(true);
+
+    try {
+      const { hasResume: resumeExists, error } =
+        await getUserResumeState(userId);
+
+      if (error) {
+        logSupabaseError("Unable to refresh user resume state:", error);
+
+        setHasResume(false);
+
+        return false;
+      }
+
+      setHasResume(resumeExists);
+
+      return resumeExists;
+    } finally {
+      setIsResumeStateLoading(false);
+    }
+  }, [userId]);
+
+  /*
+   * Load resume availability whenever the authenticated user changes.
+   */
   useEffect(() => {
     if (!userId) {
       return undefined;
@@ -187,27 +233,19 @@ export function AuthProvider({ children }) {
     async function loadResumeState() {
       setIsResumeStateLoading(true);
 
-      const { data, error } = await supabase
-        .from("resumes")
-        .select("id")
-        .eq("user_id", userId)
-        .maybeSingle();
+      const { hasResume: resumeExists, error } =
+        await getUserResumeState(userId);
 
       if (!isActive) {
         return;
       }
 
       if (error) {
-        console.error("Unable to load user resume state:", {
-          message: error.message,
-          code: error.code,
-          details: error.details,
-          hint: error.hint,
-        });
+        logSupabaseError("Unable to load user resume state:", error);
 
         setHasResume(false);
       } else {
-        setHasResume(Boolean(data?.id));
+        setHasResume(resumeExists);
       }
 
       setIsResumeStateLoading(false);
@@ -220,45 +258,15 @@ export function AuthProvider({ children }) {
     };
   }, [userId]);
 
-  const refreshResumeState = useCallback(async () => {
-    if (!userId) {
-      setHasResume(false);
-
-      return false;
-    }
-
-    setIsResumeStateLoading(true);
-
-    const { data, error } = await supabase
-      .from("resumes")
-      .select("id")
-      .eq("user_id", userId)
-      .maybeSingle();
-
-    if (error) {
-      console.error("Unable to refresh user resume state:", {
-        message: error.message,
-        code: error.code,
-        details: error.details,
-        hint: error.hint,
-      });
-
-      setHasResume(false);
-
-      setIsResumeStateLoading(false);
-
-      return false;
-    }
-
-    const resumeExists = Boolean(data?.id);
-
-    setHasResume(resumeExists);
-
-    setIsResumeStateLoading(false);
-
-    return resumeExists;
-  }, [userId]);
-
+  /**
+   * Signs the current user out of Supabase.
+   *
+   * User-specific state is cleared by the auth-state listener when Supabase
+   * emits the signed-out session change.
+   *
+   * @return {Promise<void>}
+   * @throws {Error} When Supabase cannot complete the sign-out request.
+   */
   async function signOut() {
     const { error } = await supabase.auth.signOut();
 
@@ -267,6 +275,10 @@ export function AuthProvider({ children }) {
     }
   }
 
+  /*
+   * Memoize exposed context state so consumers only re-render when one of the
+   * public authentication values changes.
+   */
   const contextValue = useMemo(
     () => ({
       session,
