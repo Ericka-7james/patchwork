@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
 import { render, screen } from "@testing-library/react";
+
 import userEvent from "@testing-library/user-event";
+
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+
 import Header from "../../components/Header";
 
 const { useAuthMock } = vi.hoisted(() => ({
@@ -12,15 +16,28 @@ vi.mock("../../context/useAuth", () => ({
   useAuth: useAuthMock,
 }));
 
+/**
+ * Renders the shared Header inside a test router.
+ *
+ * Common application destinations are included so navigation behavior can be
+ * verified without depending on the full application router.
+ *
+ * @param {Object} headerProps Properties passed to Header.
+ */
 function renderHeader(headerProps = {}) {
   render(
     <MemoryRouter initialEntries={["/"]}>
       <Routes>
         <Route path="/" element={<Header {...headerProps} />} />
+
         <Route path="/signup" element={<h1>Signup destination</h1>} />
+
         <Route path="/login" element={<h1>Login destination</h1>} />
+
         <Route path="/dashboard" element={<h1>Dashboard destination</h1>} />
+
         <Route path="/profile" element={<h1>Profile destination</h1>} />
+
         <Route
           path="/resume-generator"
           element={<h1>Resume generator destination</h1>}
@@ -91,6 +108,56 @@ describe("Header", () => {
     ).toHaveAttribute("href", "/signup");
   });
 
+  it("hides optional auth links when they are not requested", () => {
+    renderHeader({
+      variant: "auth",
+    });
+
+    expect(
+      screen.getByRole("button", {
+        name: /back/i,
+      })
+    ).toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("link", {
+        name: /log in/i,
+      })
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.queryByRole("link", {
+        name: /sign up/i,
+      })
+    ).not.toBeInTheDocument();
+  });
+
+  it("navigates back from the auth header", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={["/", "/login"]} initialIndex={1}>
+        <Routes>
+          <Route path="/" element={<h1>Previous destination</h1>} />
+
+          <Route path="/login" element={<Header variant="auth" />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /back/i,
+      })
+    );
+
+    expect(
+      await screen.findByRole("heading", {
+        name: /previous destination/i,
+      })
+    ).toBeInTheDocument();
+  });
+
   it("renders the first name as an account menu trigger for the app variant", () => {
     renderHeader({
       variant: "app",
@@ -103,9 +170,28 @@ describe("Header", () => {
     });
 
     expect(userMenuButton).toBeInTheDocument();
+
     expect(userMenuButton).toHaveTextContent("Ericka");
+
     expect(userMenuButton).toHaveAttribute("aria-expanded", "false");
+
     expect(userMenuButton).toHaveAttribute("aria-haspopup", "menu");
+  });
+
+  it("uses Account when the first name is empty", () => {
+    renderHeader({
+      variant: "app",
+      firstName: "   ",
+      onLogout: vi.fn(),
+    });
+
+    const userMenuButton = screen.getByRole("button", {
+      name: /signed in as account/i,
+    });
+
+    expect(userMenuButton).toHaveTextContent("Account");
+
+    expect(userMenuButton).toHaveAttribute("title", "Account");
   });
 
   it("preserves long first names for CSS truncation", () => {
@@ -120,7 +206,9 @@ describe("Header", () => {
     });
 
     expect(userName).toHaveTextContent("Alexandria");
+
     expect(userName).toHaveAttribute("title", "Alexandria");
+
     expect(userName).toHaveClass("app-user-name");
   });
 
@@ -344,6 +432,7 @@ describe("Header", () => {
 
   it("calls the logout handler", async () => {
     const user = userEvent.setup();
+
     const onLogout = vi.fn();
 
     renderHeader({

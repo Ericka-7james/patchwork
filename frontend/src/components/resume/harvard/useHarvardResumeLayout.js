@@ -1,26 +1,54 @@
 import { useLayoutEffect, useRef, useState } from "react";
+
 import {
+  createFitReport,
   createInitialFitState,
   DENSITY_NORMAL,
   FIT_LEVELS,
+  getAutomaticReduction,
   getTargetDensity,
-  MIN_PROJECTS,
-  MIN_SKILL_CATEGORIES,
-  packBlocks,
+  ROOMY_FILL_RATIO,
   SECOND_PAGE_MIN_FILL_RATIO,
-} from "./harvardResumeUtils";
+  SECOND_PAGE_SPARSE_THRESHOLD,
+} from "./harvardResumeFit";
 
+import { packBlocks } from "./harvardResumePagination";
+
+/**
+ * Measures and automatically fits Harvard resume content into one or two pages.
+ *
+ * The hook measures rendered resume blocks, delegates block packing to the
+ * pagination utility, and progressively adjusts density or visible content
+ * until the resume reaches a settled layout.
+ *
+ * Source changes reset the fitting process so edits are always measured from
+ * the complete current resume rather than from a previously reduced layout.
+ *
+ * @param {Object} params Layout configuration and resume source data.
+ * @param {Object} params.documentRef Ref for the rendered resume document.
+ * @param {Array<Object>} params.blocks Source resume blocks.
+ * @param {string} params.sourceSignature Signature representing source content.
+ * @param {Array<[string, string[]]>} params.skillEntries Normalized skills.
+ * @param {Array<Object>} params.projects Normalized projects.
+ * @param {Array<Object>} params.experience Normalized experience entries.
+ * @param {number[]} params.initialExperienceBulletLimits Original bullet counts.
+ * @param {number[]} params.minimumExperienceBulletLimits Minimum bullet counts.
+ * @param {Function} params.onFitChange Callback receiving settled fit reports.
+ * @return {{fitState: Object, fitLevel: string}} Current fitting state.
+ */
 export function useHarvardResumeLayout({
   documentRef,
   blocks,
   sourceSignature,
   skillEntries,
   projects,
+  experience,
   initialExperienceBulletLimits,
   minimumExperienceBulletLimits,
   onFitChange,
 }) {
   const lastReportRef = useRef("");
+
   const sourceSignatureRef = useRef(sourceSignature);
 
   const [fitState, setFitState] = useState(() =>
@@ -34,6 +62,10 @@ export function useHarvardResumeLayout({
   const fitLevel = FIT_LEVELS[fitState.fitLevelIndex];
 
   useLayoutEffect(() => {
+    /*
+     * Start fitting from the complete source resume whenever editable content
+     * changes. This prevents previous reductions from leaking into new data.
+     */
     if (sourceSignatureRef.current !== sourceSignature) {
       sourceSignatureRef.current = sourceSignature;
 
@@ -42,9 +74,7 @@ export function useHarvardResumeLayout({
       setFitState(
         createInitialFitState({
           skillCategoryCount: skillEntries.length,
-
           projectCount: projects.length,
-
           experienceBulletLimits: initialExperienceBulletLimits,
         })
       );
@@ -64,6 +94,10 @@ export function useHarvardResumeLayout({
       return;
     }
 
+    /*
+     * JSDOM and incomplete browser layouts may report a zero page height.
+     * Fitting is deferred until usable dimensions are available.
+     */
     const pageHeight = firstPage.clientHeight;
 
     if (pageHeight <= 0) {
@@ -86,8 +120,12 @@ export function useHarvardResumeLayout({
       return;
     }
 
+    /*
+     * Measure each currently rendered block once. The hidden measurement area
+     * mirrors the visible fitted content without depending on page placement.
+     */
     const blockElements = documentElement.querySelectorAll(
-      ".harvard-resume-measurement [data-resume-block-key]"
+      ".harvard-resume-measurement " + "[data-resume-block-key]"
     );
 
     const heights = new Map();
@@ -102,7 +140,18 @@ export function useHarvardResumeLayout({
       heights.set(key, element.getBoundingClientRect().height);
     });
 
-    const result = packBlocks(blocks, heights, availableHeight);
+    /*
+     * Source blocks include everything available before automatic fitting.
+     * Only blocks currently represented in the measurement area participate
+     * in this pagination pass.
+     */
+    const measuredBlocks = blocks.filter((block) => heights.has(block.key));
+
+    if (measuredBlocks.length === 0) {
+      return;
+    }
+
+    const result = packBlocks(measuredBlocks, heights, availableHeight);
 
     const pageCount = result.pages.length;
 
@@ -112,107 +161,135 @@ export function useHarvardResumeLayout({
     const lastPageFillRatio =
       pageCount > 0 ? lastPageUsedHeight / availableHeight : 0;
 
-    const isOnePage = pageCount === 1 && !result.hasOversizedBlock;
-
-    const isHealthyTwoPage =
-      pageCount === 2 &&
-      lastPageFillRatio >= SECOND_PAGE_MIN_FILL_RATIO &&
-      !result.hasOversizedBlock;
-
-    const layoutAcceptable = isOnePage || isHealthyTwoPage;
-
-    const removedSkills = Math.max(
-      0,
-      skillEntries.length - fitState.skillCategoryLimit
-    );
-
-    const removedProjects = Math.max(
-      0,
-      projects.length - fitState.projectLimit
-    );
-
-    const removedExperienceBullets = initialExperienceBulletLimits.reduce(
-      (total, originalLimit, index) =>
-        total +
-        Math.max(
-          0,
-          originalLimit - (fitState.experienceBulletLimits[index] ?? 0)
-        ),
-      0
-    );
-
+    /**
+     * Reports the final fit result when it differs from the previous report.
+     *
+     * @param {Object} resultInfo Final layout information.
+     * @param {boolean} resultInfo.fits Whether the content fits safely.
+     * @param {Array<string[]>} resultInfo.pages Final page block keys.
+     * @param {string} resultInfo.mode Layout classification.
+     */
     function reportFit({ fits, pages, mode }) {
-      const report = {
+      const report = createFitReport({
         fits,
-
-        pageCount: pages.length,
-
+        pages,
+        mode,
         lastPageFillRatio,
-
-        removedSkills,
-
-        removedProjects,
-
-        removedExperienceBullets,
-
         fitLevel,
-
-        density: fitState.density,
-
-        layoutMode: mode,
-      };
+        fitState,
+        skillEntries,
+        projects,
+        experience,
+        initialExperienceBulletLimits,
+      });
 
       const signature = JSON.stringify(report);
 
-      if (lastReportRef.current !== signature) {
-        lastReportRef.current = signature;
-
-        onFitChange?.(report);
+      if (lastReportRef.current === signature) {
+        return;
       }
+
+      lastReportRef.current = signature;
+
+      onFitChange?.(report);
     }
 
+    /**
+     * Applies fit-state updates while resetting density measurement.
+     *
+     * @param {Object} updates Partial fit-state changes.
+     */
     function resetDensity(updates) {
       setFitState((current) => ({
         ...current,
         ...updates,
-
         density: DENSITY_NORMAL,
-
         densityAttempted: false,
-
         pageKeys: [],
+        settled: false,
       }));
     }
 
-    /*
-     * Cosmetic spacing should never be the reason
-     * content starts getting removed.
+    /**
+     * Attempts the next safe automatic content reduction.
+     *
+     * @param {string} reason Reason fitting reduction was requested.
+     * @param {boolean} allowExperienceHiding Whether entries may be hidden.
+     * @return {boolean} Whether another reduction was available.
      */
-    if (fitState.density !== DENSITY_NORMAL && !layoutAcceptable) {
+    function tryAutomaticReduction(reason, allowExperienceHiding) {
+      const updates = getAutomaticReduction({
+        fitState,
+        reason,
+        allowExperienceHiding,
+        skillEntries,
+        projects,
+        experience,
+        minimumExperienceBulletLimits,
+      });
+
+      if (!updates) {
+        return false;
+      }
+
+      resetDensity(updates);
+
+      return true;
+    }
+
+    /*
+     * Expanded density can itself create overflow. Revert to normal density
+     * before removing any resume content.
+     */
+    if (fitState.density !== DENSITY_NORMAL && pageCount > 2) {
       setFitState((current) => ({
         ...current,
-
         density: DENSITY_NORMAL,
-
         densityAttempted: true,
-
         pageKeys: [],
       }));
 
       return;
     }
 
-    if (layoutAcceptable) {
+    /*
+     * Resumes exceeding two pages are progressively reduced. If no safe
+     * reduction remains, expose only the first two pages and report overflow.
+     */
+    if (pageCount > 2 || result.hasOversizedBlock) {
+      if (tryAutomaticReduction("overflow", true)) {
+        return;
+      }
+
+      const finalPages = result.pages.slice(0, 2);
+
+      setFitState((current) => ({
+        ...current,
+        pageKeys: finalPages,
+        settled: true,
+      }));
+
+      reportFit({
+        fits: false,
+        pages: finalPages,
+        mode: "overflow",
+      });
+
+      return;
+    }
+
+    /*
+     * One-page resumes may safely receive more generous spacing depending on
+     * how much of the page is occupied.
+     */
+    if (pageCount === 1) {
       const targetDensity = getTargetDensity(lastPageFillRatio);
 
       if (!fitState.densityAttempted && targetDensity !== DENSITY_NORMAL) {
         setFitState((current) => ({
           ...current,
-
           density: targetDensity,
-
           densityAttempted: true,
-
           pageKeys: [],
         }));
 
@@ -221,114 +298,74 @@ export function useHarvardResumeLayout({
 
       setFitState((current) => ({
         ...current,
-
         pageKeys: result.pages,
-
         settled: true,
       }));
 
       reportFit({
         fits: true,
-
         pages: result.pages,
-
-        mode: isOnePage ? "one-page" : "two-page",
+        mode: "one-page",
       });
 
       return;
     }
 
     /*
-     * Compress layout before removing content.
+     * Very sparse second pages are reduced toward a stronger one-page layout,
+     * but existing experience entries are preserved during this operation.
      */
-    if (fitState.fitLevelIndex < FIT_LEVELS.length - 1) {
-      resetDensity({
-        fitLevelIndex: fitState.fitLevelIndex + 1,
+    if (pageCount === 2 && lastPageFillRatio < SECOND_PAGE_SPARSE_THRESHOLD) {
+      if (fitState.density !== DENSITY_NORMAL) {
+        setFitState((current) => ({
+          ...current,
+          density: DENSITY_NORMAL,
+          densityAttempted: true,
+          pageKeys: [],
+        }));
+
+        return;
+      }
+
+      if (tryAutomaticReduction("sparse-two-page", false)) {
+        return;
+      }
+
+      setFitState((current) => ({
+        ...current,
+        pageKeys: result.pages,
+        settled: true,
+      }));
+
+      reportFit({
+        fits: true,
+        pages: result.pages,
+        mode: "two-page-sparse-required",
       });
 
       return;
     }
 
     /*
-     * Skills are reduced first.
-     * Preserve three categories when possible.
+     * Healthy two-page layouts keep their content and adjust density according
+     * to how full the second page is.
      */
-    const minimumSkillCategoryCount = Math.min(
-      MIN_SKILL_CATEGORIES,
-      skillEntries.length
-    );
+    if (pageCount === 2) {
+      let mode = "two-page-light";
 
-    if (fitState.skillCategoryLimit > minimumSkillCategoryCount) {
-      resetDensity({
-        skillCategoryLimit: fitState.skillCategoryLimit - 1,
-      });
+      if (lastPageFillRatio >= ROOMY_FILL_RATIO) {
+        mode = "two-page-healthy";
+      } else if (lastPageFillRatio >= SECOND_PAGE_MIN_FILL_RATIO) {
+        mode = "two-page-add-content";
+      }
 
-      return;
-    }
-
-    /*
-     * Projects are reduced next.
-     * Preserve at least one when available.
-     */
-    const minimumProjectCount =
-      projects.length > 0 ? Math.min(MIN_PROJECTS, projects.length) : 0;
-
-    if (fitState.projectLimit > minimumProjectCount) {
-      resetDensity({
-        projectLimit: fitState.projectLimit - 1,
-      });
-
-      return;
-    }
-
-    /*
-     * If Skills have reached their preferred floor and
-     * Projects have reached theirs, Skills can disappear
-     * entirely before Experience is reduced.
-     */
-    if (fitState.skillCategoryLimit > 0) {
-      resetDensity({
-        skillCategoryLimit: 0,
-      });
-
-      return;
-    }
-
-    /*
-     * Experience is the final content reduction.
-     */
-    const experienceIndexToTrim = fitState.experienceBulletLimits.findLastIndex(
-      (limit, index) => limit > (minimumExperienceBulletLimits[index] ?? 0)
-    );
-
-    if (experienceIndexToTrim !== -1) {
-      const nextLimits = [...fitState.experienceBulletLimits];
-
-      nextLimits[experienceIndexToTrim] -= 1;
-
-      resetDensity({
-        experienceBulletLimits: nextLimits,
-      });
-
-      return;
-    }
-
-    /*
-     * If protected content prevents a stronger one-page
-     * resume, retain the two-page layout instead of
-     * over-trimming.
-     */
-    if (pageCount <= 2 && !result.hasOversizedBlock) {
       const targetDensity = getTargetDensity(lastPageFillRatio);
 
       if (!fitState.densityAttempted && targetDensity !== DENSITY_NORMAL) {
         setFitState((current) => ({
           ...current,
-
           density: targetDensity,
-
           densityAttempted: true,
-
           pageKeys: [],
         }));
 
@@ -337,43 +374,20 @@ export function useHarvardResumeLayout({
 
       setFitState((current) => ({
         ...current,
-
         pageKeys: result.pages,
-
         settled: true,
       }));
 
       reportFit({
         fits: true,
-
         pages: result.pages,
-
-        mode: "two-page-required",
+        mode,
       });
-
-      return;
     }
-
-    const finalPages = result.pages.slice(0, 2);
-
-    setFitState((current) => ({
-      ...current,
-
-      pageKeys: finalPages,
-
-      settled: true,
-    }));
-
-    reportFit({
-      fits: false,
-
-      pages: finalPages,
-
-      mode: "overflow",
-    });
   }, [
     blocks,
     documentRef,
+    experience,
     fitLevel,
     fitState,
     initialExperienceBulletLimits,

@@ -4,6 +4,12 @@ import { describe, expect, it, vi } from "vitest";
 
 import ExperienceModal from "../../../components/profile/ExperienceModal";
 
+/**
+ * Creates a representative experience fixture.
+ *
+ * @param {Object} overrides Values that should replace fixture defaults.
+ * @return {Object} Experience fixture.
+ */
 function createExperience(overrides = {}) {
   return {
     heading: "JPMorgan Chase — Software Engineer",
@@ -16,6 +22,18 @@ function createExperience(overrides = {}) {
   };
 }
 
+/**
+ * Creates a promise that can be resolved or rejected by the test.
+ *
+ * This is useful for observing intermediate loading states while an
+ * asynchronous save operation is still pending.
+ *
+ * @return {{
+ *   promise: Promise<unknown>,
+ *   resolve: Function,
+ *   reject: Function
+ * }} Deferred promise controls.
+ */
 function createDeferredPromise() {
   let resolve;
   let reject;
@@ -237,7 +255,7 @@ describe("ExperienceModal", () => {
     });
   });
 
-  it("does not submit an empty heading", async () => {
+  it("does not submit an empty heading", () => {
     const onApply = vi.fn();
 
     render(
@@ -432,6 +450,35 @@ describe("ExperienceModal", () => {
     fireEvent.keyDown(window, {
       key: "Escape",
     });
+
+    expect(onClose).not.toHaveBeenCalled();
+
+    await act(async () => {
+      deferred.resolve();
+      await deferred.promise;
+    });
+  });
+
+  it("does not close from the overlay while saving", async () => {
+    const deferred = createDeferredPromise();
+
+    const onClose = vi.fn();
+
+    const { container } = render(
+      <ExperienceModal
+        experience={createExperience()}
+        onClose={onClose}
+        onApply={() => deferred.promise}
+      />
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Done",
+      })
+    );
+
+    fireEvent.mouseDown(container.querySelector(".experience-modal-overlay"));
 
     expect(onClose).not.toHaveBeenCalled();
 

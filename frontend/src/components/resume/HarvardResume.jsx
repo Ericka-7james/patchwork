@@ -1,30 +1,78 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
+
 import { RESUME_GENERATOR_CONTENT } from "../../content/pages/resumeGeneratorContent";
+
 import {
   cleanText,
   cleanTextArray,
   EMPTY_OBJECT,
   getContactItems,
-  getMinimumExperienceLimits,
   normalizeEducation,
   normalizeExperience,
   normalizeProjects,
   normalizeSkillEntries,
 } from "./harvard/harvardResumeUtils";
+
+import {
+  getMinimumExperienceLimits,
+  selectVisibleExperience,
+  selectVisibleProjects,
+  selectVisibleSkillEntries,
+} from "./harvard/harvardResumeFit";
+
 import { buildHarvardResumeBlocks } from "./harvard/buildHarvardResumeBlocks";
+
 import { useHarvardResumeLayout } from "./harvard/useHarvardResumeLayout";
+
 import "./styles/HarvardResume.css";
 
-function HarvardResume({ parsedData = EMPTY_OBJECT, onFitChange }) {
+/**
+ * Renders the Harvard-style resume preview and manages fitted export content.
+ *
+ * Raw parsed resume data is normalized before rendering. The layout hook then
+ * measures the available blocks and determines which content can safely appear
+ * across the supported one- or two-page layout.
+ *
+ * Profile contact data is authoritative when supplied. This prevents resume
+ * uploads from replacing contact information that a user already manages
+ * through their PatchWork profile.
+ *
+ * @param {Object} props Component properties.
+ * @param {Object} props.parsedData Parsed resume data.
+ * @param {Object} props.profileContact Optional profile-owned contact data.
+ * @param {Function} props.onFitChange Callback receiving fit reports.
+ * @param {Function} props.onExportDataChange Callback receiving fitted data.
+ * @param {string} props.exportId DOM identifier used for resume export.
+ * @return {JSX.Element} Rendered Harvard resume document.
+ */
+function HarvardResume({
+  parsedData = EMPTY_OBJECT,
+  profileContact,
+  onFitChange,
+  onExportDataChange,
+  exportId = "harvard-resume-export",
+}) {
   const { sections } = RESUME_GENERATOR_CONTENT.document;
 
   const documentRef = useRef(null);
 
+  /*
+   * Normalize source content before it reaches rendering or layout logic.
+   * Keeping normalization here ensures downstream modules receive one stable
+   * Harvard resume shape regardless of the parser's original field names.
+   */
   const name = cleanText(parsedData.name);
 
   const contactItems = useMemo(
-    () => getContactItems(parsedData.contact),
-    [parsedData.contact]
+    () =>
+      getContactItems(
+        profileContact &&
+          typeof profileContact === "object" &&
+          !Array.isArray(profileContact)
+          ? profileContact
+          : parsedData.contact
+      ),
+    [parsedData.contact, profileContact]
   );
 
   const summary = cleanText(parsedData.summary);
@@ -55,6 +103,10 @@ function HarvardResume({ parsedData = EMPTY_OBJECT, onFitChange }) {
     [parsedData.skills]
   );
 
+  /*
+   * Preserve both the original bullet counts and the minimum safe counts.
+   * Automatic fitting uses these boundaries when reducing experience content.
+   */
   const initialExperienceBulletLimits = useMemo(
     () => experience.map((item) => item.bullets.length),
     [experience]
@@ -65,6 +117,10 @@ function HarvardResume({ parsedData = EMPTY_OBJECT, onFitChange }) {
     [experience]
   );
 
+  /*
+   * The source signature lets the layout hook detect meaningful resume edits
+   * and restart automatic fitting from the complete source content.
+   */
   const sourceSignature = useMemo(
     () =>
       JSON.stringify({
@@ -90,13 +146,10 @@ function HarvardResume({ parsedData = EMPTY_OBJECT, onFitChange }) {
   );
 
   /*
-   * Layout state determines which optional content is
-   * currently visible. Hidden experiences have already
-   * been removed before this point so they cannot affect
-   * page fitting, bullet limits, or pagination.
+   * Source blocks contain every currently available resume block before any
+   * automatic page-fit reductions are applied.
    */
-
-  const initialBlocks = useMemo(
+  const sourceBlocks = useMemo(
     () =>
       buildHarvardResumeBlocks({
         name,
@@ -124,38 +177,46 @@ function HarvardResume({ parsedData = EMPTY_OBJECT, onFitChange }) {
 
   const { fitState, fitLevel } = useHarvardResumeLayout({
     documentRef,
-    blocks: initialBlocks,
+    blocks: sourceBlocks,
     sourceSignature,
     skillEntries,
     projects,
+    experience,
     initialExperienceBulletLimits,
     minimumExperienceBulletLimits,
     onFitChange,
   });
 
+  /*
+   * Apply the settled fitting limits to each reducible content type.
+   */
   const visibleSkillEntries = useMemo(
-    () => skillEntries.slice(0, Math.max(0, fitState.skillCategoryLimit)),
+    () => selectVisibleSkillEntries(skillEntries, fitState.skillCategoryLimit),
     [fitState.skillCategoryLimit, skillEntries]
   );
 
   const visibleProjects = useMemo(
-    () => projects.slice(0, Math.max(0, fitState.projectLimit)),
+    () => selectVisibleProjects(projects, fitState.projectLimit),
     [fitState.projectLimit, projects]
   );
 
   const visibleExperience = useMemo(
     () =>
-      experience.map((item, index) => ({
-        ...item,
-
-        bullets: item.bullets.slice(
-          0,
-          fitState.experienceBulletLimits[index] ?? item.bullets.length
-        ),
-      })),
-    [experience, fitState.experienceBulletLimits]
+      selectVisibleExperience({
+        experience,
+        experienceBulletLimits: fitState.experienceBulletLimits,
+        hiddenExperienceIndexes: fitState.hiddenExperienceIndexes,
+      }),
+    [
+      experience,
+      fitState.experienceBulletLimits,
+      fitState.hiddenExperienceIndexes,
+    ]
   );
 
+  /*
+   * Rebuild the final render blocks from only the content selected by fitting.
+   */
   const blocks = useMemo(
     () =>
       buildHarvardResumeBlocks({
@@ -182,24 +243,77 @@ function HarvardResume({ parsedData = EMPTY_OBJECT, onFitChange }) {
     ]
   );
 
+  /*
+   * Page state stores block keys rather than React nodes. The map provides a
+   * stable lookup when converting those keys back into rendered page content.
+   */
   const blockMap = useMemo(
     () => new Map(blocks.map((block) => [block.key, block])),
     [blocks]
   );
 
+  /*
+   * Before measurement settles, render all blocks on the first visible page.
+   * Once pagination completes, use the measured page assignments.
+   */
   const visiblePages =
     fitState.pageKeys.length > 0
       ? fitState.pageKeys
       : [blocks.map((block) => block.key)];
 
+  /*
+   * Export data must mirror the fitted document exactly. Publishing only after
+   * layout settles prevents PDF generation from using temporary fit states.
+   */
+  useEffect(() => {
+    if (!fitState.settled || fitState.pageKeys.length === 0) {
+      return;
+    }
+
+    onExportDataChange?.({
+      name,
+      contactItems,
+      summary,
+      education,
+      experience: visibleExperience,
+      projects: visibleProjects,
+      skills: visibleSkillEntries,
+      certifications,
+      sections,
+      pageKeys: fitState.pageKeys,
+      fitLevel,
+      density: fitState.density,
+    });
+  }, [
+    certifications,
+    contactItems,
+    education,
+    fitLevel,
+    fitState.density,
+    fitState.pageKeys,
+    fitState.settled,
+    name,
+    onExportDataChange,
+    sections,
+    summary,
+    visibleExperience,
+    visibleProjects,
+    visibleSkillEntries,
+  ]);
+
   return (
     <article
+      id={exportId}
       ref={documentRef}
       className="harvard-resume-document"
       data-fit={fitLevel}
       data-density={fitState.density}
       aria-label="Harvard-style resume"
     >
+      {/*
+       * Hidden measurement content provides real DOM heights without affecting
+       * the visible page layout.
+       */}
       <div className="harvard-resume-measurement" aria-hidden="true">
         {blocks.map((block) => (
           <div
@@ -214,12 +328,6 @@ function HarvardResume({ parsedData = EMPTY_OBJECT, onFitChange }) {
 
       {visiblePages.map((page, pageIndex) => (
         <div className="harvard-resume-page-group" key={`page-${pageIndex}`}>
-          {pageIndex > 0 && (
-            <div className="harvard-resume-page-divider" aria-hidden="true">
-              <span>Page {pageIndex + 1}</span>
-            </div>
-          )}
-
           <section
             className="harvard-resume-page"
             aria-label={`Resume page ${pageIndex + 1}`}

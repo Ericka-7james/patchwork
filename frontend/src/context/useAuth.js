@@ -1,11 +1,15 @@
 import { useContext } from "react";
+
 import AuthContext from "./AuthContextBase";
 
 /**
- * Returns the shared authentication context.
+ * Returns the shared PatchWork authentication context.
  *
- * @returns {object} The current authentication state and actions.
- * @throws {Error} If used outside of an AuthProvider.
+ * Consumers must be rendered beneath AuthProvider so authentication, profile,
+ * and resume state are available.
+ *
+ * @return {Object} Current authentication state and actions.
+ * @throws {Error} When called outside AuthProvider.
  */
 export function useAuth() {
   const context = useContext(AuthContext);
