@@ -8,15 +8,26 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import ResumeGenerator from "../../pages/ResumeGenerator";
 
-const { useAuthMock, getResumeByUserIdMock, harvardResumeMock } = vi.hoisted(
-  () => ({
-    useAuthMock: vi.fn(),
+const {
+  useAuthMock,
+  getResumeByUserIdMock,
+  harvardResumeMock,
+  createResumeFilenameMock,
+  downloadResumeAsPdfMock,
+  downloadResumeAsDocxMock,
+} = vi.hoisted(() => ({
+  useAuthMock: vi.fn(),
 
-    getResumeByUserIdMock: vi.fn(),
+  getResumeByUserIdMock: vi.fn(),
 
-    harvardResumeMock: vi.fn(),
-  })
-);
+  harvardResumeMock: vi.fn(),
+
+  createResumeFilenameMock: vi.fn(),
+
+  downloadResumeAsPdfMock: vi.fn(),
+
+  downloadResumeAsDocxMock: vi.fn(),
+}));
 
 vi.mock("../../context/useAuth", () => ({
   useAuth: useAuthMock,
@@ -24,6 +35,14 @@ vi.mock("../../context/useAuth", () => ({
 
 vi.mock("../../services/resumeService", () => ({
   getResumeByUserId: getResumeByUserIdMock,
+}));
+
+vi.mock("../../services/resumeDownloadService", () => ({
+  createResumeFilename: createResumeFilenameMock,
+
+  downloadResumeAsPdf: downloadResumeAsPdfMock,
+
+  downloadResumeAsDocx: downloadResumeAsDocxMock,
 }));
 
 vi.mock("../../components/resume/HarvardResume", () => ({
@@ -70,6 +89,11 @@ vi.mock("../../content/pages/resumeGeneratorContent", () => ({
   },
 }));
 
+/**
+ * Creates the default authenticated-user context.
+ *
+ * @param {Object} overrides Values that should replace fixture defaults.
+ */
 function mockAuthenticatedUser(overrides = {}) {
   useAuthMock.mockReturnValue({
     user: {
@@ -78,6 +102,7 @@ function mockAuthenticatedUser(overrides = {}) {
 
     profile: {
       first_name: "Ericka",
+      last_name: "James",
 
       location: "Atlanta, GA",
 
@@ -104,6 +129,9 @@ function mockAuthenticatedUser(overrides = {}) {
   });
 }
 
+/**
+ * Renders the resume generator with its relevant application routes.
+ */
 function renderResumeGenerator() {
   render(
     <MemoryRouter initialEntries={["/resume-generator"]}>
@@ -118,7 +146,13 @@ function renderResumeGenerator() {
   );
 }
 
-function createResume() {
+/**
+ * Creates a parsed resume fixture.
+ *
+ * @param {Object} parsedOverrides Parsed-data overrides.
+ * @return {Object} Resume fixture.
+ */
+function createResume(parsedOverrides = {}) {
   return {
     id: "resume-123",
 
@@ -127,6 +161,8 @@ function createResume() {
     original_filename: "software-resume.pdf",
 
     parsed_data: {
+      name: "Ericka James",
+
       contact: {
         name: "Ericka James",
 
@@ -138,8 +174,52 @@ function createResume() {
       work_experience: [],
 
       education: [],
+
+      ...parsedOverrides,
     },
   };
+}
+
+/**
+ * Creates valid export data for download tests.
+ *
+ * @return {Object} Resume export fixture.
+ */
+function createExportData() {
+  return {
+    pageKeys: [["header"]],
+
+    name: "Ericka James",
+
+    contactItems: ["Atlanta, GA"],
+  };
+}
+
+/**
+ * Configures the mocked Harvard resume to expose fit and export controls.
+ *
+ * @param {Object} fitReport Fit report emitted by the mock.
+ * @param {Object|null} exportData Export data emitted by the mock.
+ */
+function mockHarvardResumeControls({
+  fitReport,
+  exportData = createExportData(),
+}) {
+  harvardResumeMock.mockImplementation(
+    ({ onFitChange, onExportDataChange }) => (
+      <div>
+        <button type="button" onClick={() => onFitChange(fitReport)}>
+          Report fit
+        </button>
+
+        {exportData && (
+          <button type="button" onClick={() => onExportDataChange(exportData)}>
+            Prepare export
+          </button>
+        )}
+      </div>
+    )
+  );
 }
 
 describe("ResumeGenerator", () => {
@@ -150,7 +230,21 @@ describe("ResumeGenerator", () => {
 
     harvardResumeMock.mockReset();
 
+    createResumeFilenameMock.mockReset();
+
+    downloadResumeAsPdfMock.mockReset();
+
+    downloadResumeAsDocxMock.mockReset();
+
     mockAuthenticatedUser();
+
+    createResumeFilenameMock.mockImplementation(
+      (name) => `${name.replace(/\s+/g, "-")}-Resume`
+    );
+
+    downloadResumeAsPdfMock.mockResolvedValue(undefined);
+
+    downloadResumeAsDocxMock.mockResolvedValue(undefined);
 
     harvardResumeMock.mockImplementation(({ parsedData }) => (
       <div data-testid="harvard-resume">
@@ -167,6 +261,16 @@ describe("ResumeGenerator", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       /loading your resume/i
     );
+  });
+
+  it("does not load a resume without an authenticated user id", () => {
+    mockAuthenticatedUser({
+      user: null,
+    });
+
+    renderResumeGenerator();
+
+    expect(getResumeByUserIdMock).not.toHaveBeenCalled();
   });
 
   it("loads the authenticated user's resume", async () => {
@@ -189,7 +293,6 @@ describe("ResumeGenerator", () => {
     expect(
       await screen.findByRole("heading", {
         level: 1,
-
         name: /build your updated resume/i,
       })
     ).toBeInTheDocument();
@@ -234,6 +337,38 @@ describe("ResumeGenerator", () => {
     });
 
     expect(lastCall[0].onFitChange).toEqual(expect.any(Function));
+
+    expect(lastCall[0].onExportDataChange).toEqual(expect.any(Function));
+  });
+
+  it("uses safe empty profile contact defaults", async () => {
+    mockAuthenticatedUser({
+      profile: {
+        first_name: "Ericka",
+
+        contact_other: "not-an-array",
+      },
+    });
+
+    getResumeByUserIdMock.mockResolvedValue(createResume());
+
+    renderResumeGenerator();
+
+    await screen.findByTestId("harvard-resume");
+
+    const lastCall =
+      harvardResumeMock.mock.calls[harvardResumeMock.mock.calls.length - 1];
+
+    expect(lastCall[0].profileContact).toEqual({
+      location: "",
+      email: "",
+      phone: "",
+      linkedin: "",
+      github: "",
+      website: "",
+      portfolio: "",
+      other: [],
+    });
   });
 
   it("renders a link back to the profile page", async () => {
@@ -304,6 +439,438 @@ describe("ResumeGenerator", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /unable to load your resume\. please try again/i
     );
+  });
+
+  it("enables downloads only after the resume fits and export data is ready", async () => {
+    const user = userEvent.setup();
+
+    getResumeByUserIdMock.mockResolvedValue(createResume());
+
+    mockHarvardResumeControls({
+      fitReport: {
+        fits: true,
+        pageCount: 1,
+        layoutMode: "one-page",
+
+        removedSkillCategories: [],
+
+        removedProjectItems: [],
+
+        reducedExperienceBullets: [],
+
+        hiddenExperiences: [],
+      },
+    });
+
+    renderResumeGenerator();
+
+    const pdfButton = await screen.findByRole("button", {
+      name: /download pdf/i,
+    });
+
+    const docxButton = screen.getByRole("button", {
+      name: /download docx/i,
+    });
+
+    expect(pdfButton).toBeDisabled();
+
+    expect(docxButton).toBeDisabled();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /report fit/i,
+      })
+    );
+
+    expect(pdfButton).toBeDisabled();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /prepare export/i,
+      })
+    );
+
+    expect(pdfButton).not.toBeDisabled();
+
+    expect(docxButton).not.toBeDisabled();
+  });
+
+  it("downloads the resume as PDF", async () => {
+    const user = userEvent.setup();
+
+    const exportData = createExportData();
+
+    getResumeByUserIdMock.mockResolvedValue(createResume());
+
+    mockHarvardResumeControls({
+      fitReport: {
+        fits: true,
+        pageCount: 1,
+        layoutMode: "one-page",
+
+        removedSkillCategories: [],
+
+        removedProjectItems: [],
+
+        reducedExperienceBullets: [],
+
+        hiddenExperiences: [],
+      },
+
+      exportData,
+    });
+
+    renderResumeGenerator();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: /report fit/i,
+      })
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /prepare export/i,
+      })
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /download pdf/i,
+      })
+    );
+
+    expect(createResumeFilenameMock).toHaveBeenCalledWith("Ericka James");
+
+    expect(downloadResumeAsPdfMock).toHaveBeenCalledWith({
+      exportData,
+
+      filename: "Ericka-James-Resume",
+    });
+
+    expect(downloadResumeAsDocxMock).not.toHaveBeenCalled();
+  });
+
+  it("downloads the resume as DOCX", async () => {
+    const user = userEvent.setup();
+
+    const exportData = createExportData();
+
+    getResumeByUserIdMock.mockResolvedValue(createResume());
+
+    mockHarvardResumeControls({
+      fitReport: {
+        fits: true,
+        pageCount: 1,
+        layoutMode: "one-page",
+
+        removedSkillCategories: [],
+
+        removedProjectItems: [],
+
+        reducedExperienceBullets: [],
+
+        hiddenExperiences: [],
+      },
+
+      exportData,
+    });
+
+    renderResumeGenerator();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: /report fit/i,
+      })
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /prepare export/i,
+      })
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /download docx/i,
+      })
+    );
+
+    expect(downloadResumeAsDocxMock).toHaveBeenCalledWith({
+      exportData,
+
+      filename: "Ericka-James-Resume",
+    });
+
+    expect(downloadResumeAsPdfMock).not.toHaveBeenCalled();
+  });
+
+  it("uses the profile name when the parsed resume name is missing", async () => {
+    const user = userEvent.setup();
+
+    getResumeByUserIdMock.mockResolvedValue(
+      createResume({
+        name: "",
+      })
+    );
+
+    mockHarvardResumeControls({
+      fitReport: {
+        fits: true,
+        pageCount: 1,
+        layoutMode: "one-page",
+
+        removedSkillCategories: [],
+
+        removedProjectItems: [],
+
+        reducedExperienceBullets: [],
+
+        hiddenExperiences: [],
+      },
+    });
+
+    renderResumeGenerator();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: /report fit/i,
+      })
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /prepare export/i,
+      })
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /download pdf/i,
+      })
+    );
+
+    expect(createResumeFilenameMock).toHaveBeenCalledWith("Ericka James");
+  });
+
+  it("uses Resume when neither parsed nor profile names exist", async () => {
+    const user = userEvent.setup();
+
+    mockAuthenticatedUser({
+      profile: {},
+    });
+
+    getResumeByUserIdMock.mockResolvedValue(
+      createResume({
+        name: "",
+      })
+    );
+
+    mockHarvardResumeControls({
+      fitReport: {
+        fits: true,
+        pageCount: 1,
+        layoutMode: "one-page",
+
+        removedSkillCategories: [],
+
+        removedProjectItems: [],
+
+        reducedExperienceBullets: [],
+
+        hiddenExperiences: [],
+      },
+    });
+
+    renderResumeGenerator();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: /report fit/i,
+      })
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /prepare export/i,
+      })
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /download pdf/i,
+      })
+    );
+
+    expect(createResumeFilenameMock).toHaveBeenCalledWith("Resume");
+  });
+
+  it("shows a download error when PDF creation fails", async () => {
+    const user = userEvent.setup();
+
+    getResumeByUserIdMock.mockResolvedValue(createResume());
+
+    downloadResumeAsPdfMock.mockRejectedValue(new Error("PDF creation failed"));
+
+    mockHarvardResumeControls({
+      fitReport: {
+        fits: true,
+        pageCount: 1,
+        layoutMode: "one-page",
+
+        removedSkillCategories: [],
+
+        removedProjectItems: [],
+
+        reducedExperienceBullets: [],
+
+        hiddenExperiences: [],
+      },
+    });
+
+    renderResumeGenerator();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: /report fit/i,
+      })
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /prepare export/i,
+      })
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /download pdf/i,
+      })
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /pdf creation failed/i
+    );
+  });
+
+  it("shows the fallback download error when export fails without a message", async () => {
+    const user = userEvent.setup();
+
+    getResumeByUserIdMock.mockResolvedValue(createResume());
+
+    downloadResumeAsDocxMock.mockRejectedValue({});
+
+    mockHarvardResumeControls({
+      fitReport: {
+        fits: true,
+        pageCount: 1,
+        layoutMode: "one-page",
+
+        removedSkillCategories: [],
+
+        removedProjectItems: [],
+
+        reducedExperienceBullets: [],
+
+        hiddenExperiences: [],
+      },
+    });
+
+    renderResumeGenerator();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: /report fit/i,
+      })
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /prepare export/i,
+      })
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /download docx/i,
+      })
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /unable to download the resume\. please try again/i
+    );
+  });
+
+  it("shows the PDF creating state while a download is pending", async () => {
+    const user = userEvent.setup();
+
+    let resolveDownload;
+
+    downloadResumeAsPdfMock.mockReturnValue(
+      new Promise((resolve) => {
+        resolveDownload = resolve;
+      })
+    );
+
+    getResumeByUserIdMock.mockResolvedValue(createResume());
+
+    mockHarvardResumeControls({
+      fitReport: {
+        fits: true,
+        pageCount: 1,
+        layoutMode: "one-page",
+
+        removedSkillCategories: [],
+
+        removedProjectItems: [],
+
+        reducedExperienceBullets: [],
+
+        hiddenExperiences: [],
+      },
+    });
+
+    renderResumeGenerator();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: /report fit/i,
+      })
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /prepare export/i,
+      })
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: /download pdf/i,
+      })
+    );
+
+    expect(
+      screen.getByRole("button", {
+        name: /creating pdf/i,
+      })
+    ).toBeDisabled();
+
+    expect(
+      screen.getByRole("button", {
+        name: /download docx/i,
+      })
+    ).toBeDisabled();
+
+    resolveDownload();
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", {
+          name: /download pdf/i,
+        })
+      ).not.toBeDisabled();
+    });
   });
 
   it("shows the exact skill categories hidden by automatic fitting", async () => {
@@ -423,6 +990,53 @@ describe("ResumeGenerator", () => {
     expect(screen.getByText(/project: early bloom/i)).toBeInTheDocument();
   });
 
+  it("uses the untitled-project fallback for hidden projects without headings", async () => {
+    const user = userEvent.setup();
+
+    getResumeByUserIdMock.mockResolvedValue(createResume());
+
+    harvardResumeMock.mockImplementation(({ onFitChange }) => (
+      <button
+        type="button"
+        onClick={() =>
+          onFitChange({
+            fits: true,
+
+            pageCount: 1,
+
+            layoutMode: "one-page",
+
+            autoFitReason: "sparse-two-page",
+
+            removedSkillCategories: [],
+
+            removedProjectItems: [
+              {
+                heading: "",
+              },
+            ],
+
+            reducedExperienceBullets: [],
+
+            hiddenExperiences: [],
+          })
+        }
+      >
+        Report fit
+      </button>
+    ));
+
+    renderResumeGenerator();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: /report fit/i,
+      })
+    );
+
+    expect(screen.getByText(/project: untitled project/i)).toBeInTheDocument();
+  });
+
   it("shows the exact experience whose bullets were reduced", async () => {
     const user = userEvent.setup();
 
@@ -437,8 +1051,6 @@ describe("ResumeGenerator", () => {
 
             pageCount: 1,
 
-            lastPageFillRatio: 0.9,
-
             layoutMode: "one-page",
 
             autoFitReason: "sparse-two-page",
@@ -451,15 +1063,7 @@ describe("ResumeGenerator", () => {
               {
                 heading: "JPMorgan Chase & Co — Software Engineer",
 
-                dates: "Feb 2025 – Nov 2025",
-
-                originalCount: 5,
-
-                visibleCount: 3,
-
                 removedCount: 2,
-
-                hiddenBullets: ["Older bullet one", "Older bullet two"],
               },
             ],
 
@@ -483,6 +1087,56 @@ describe("ResumeGenerator", () => {
       screen.getByText(
         /2 bullets from jpmorgan chase & co — software engineer/i
       )
+    ).toBeInTheDocument();
+  });
+
+  it("uses singular bullet and unnamed-experience fallbacks", async () => {
+    const user = userEvent.setup();
+
+    getResumeByUserIdMock.mockResolvedValue(createResume());
+
+    harvardResumeMock.mockImplementation(({ onFitChange }) => (
+      <button
+        type="button"
+        onClick={() =>
+          onFitChange({
+            fits: true,
+
+            pageCount: 1,
+
+            layoutMode: "one-page",
+
+            autoFitReason: "sparse-two-page",
+
+            removedSkillCategories: [],
+
+            removedProjectItems: [],
+
+            reducedExperienceBullets: [
+              {
+                heading: "",
+                removedCount: 1,
+              },
+            ],
+
+            hiddenExperiences: [],
+          })
+        }
+      >
+        Report fit
+      </button>
+    ));
+
+    renderResumeGenerator();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: /report fit/i,
+      })
+    );
+
+    expect(
+      screen.getByText(/1 bullet from an experience/i)
     ).toBeInTheDocument();
   });
 
@@ -546,6 +1200,56 @@ describe("ResumeGenerator", () => {
 
     expect(
       screen.getByText(/starts with the oldest experience/i)
+    ).toBeInTheDocument();
+  });
+
+  it("uses the untitled-experience fallback without dates", async () => {
+    const user = userEvent.setup();
+
+    getResumeByUserIdMock.mockResolvedValue(createResume());
+
+    harvardResumeMock.mockImplementation(({ onFitChange }) => (
+      <button
+        type="button"
+        onClick={() =>
+          onFitChange({
+            fits: true,
+
+            pageCount: 2,
+
+            layoutMode: "two-page-light",
+
+            autoFitReason: "overflow",
+
+            removedSkillCategories: [],
+
+            removedProjectItems: [],
+
+            reducedExperienceBullets: [],
+
+            hiddenExperiences: [
+              {
+                heading: "",
+                dates: "",
+              },
+            ],
+          })
+        }
+      >
+        Report fit
+      </button>
+    ));
+
+    renderResumeGenerator();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: /report fit/i,
+      })
+    );
+
+    expect(
+      screen.getByText(/experience: untitled experience/i)
     ).toBeInTheDocument();
   });
 
@@ -799,7 +1503,7 @@ describe("ResumeGenerator", () => {
   it("signs out and redirects to login", async () => {
     const user = userEvent.setup();
 
-    const signOutMock = vi.fn().mockResolvedValue();
+    const signOutMock = vi.fn().mockResolvedValue(undefined);
 
     mockAuthenticatedUser({
       signOut: signOutMock,
