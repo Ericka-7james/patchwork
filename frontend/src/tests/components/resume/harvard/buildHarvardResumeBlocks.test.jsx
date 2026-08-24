@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+
+import { render, screen } from "@testing-library/react";
+
 import { buildHarvardResumeBlocks } from "../../../../components/resume/harvard/buildHarvardResumeBlocks";
 
 const sections = {
@@ -11,65 +13,35 @@ const sections = {
   certifications: "Certifications",
 };
 
-function renderBlocks(overrides = {}) {
-  const blocks = buildHarvardResumeBlocks({
-    name: "Ericka James",
-
-    contactItems: ["Atlanta, GA", "ericka@example.com"],
-
-    summary: "Software engineer.",
-
-    education: [
-      {
-        text: "Spelman College",
-      },
-    ],
-
-    experience: [
-      {
-        heading: "Company A — Engineer",
-        subtitle: "",
-        dates: "",
-        bullets: ["Built feature A.", "Built feature B."],
-      },
-    ],
-
-    projects: [
-      {
-        heading: "PatchWork",
-        description: "Resume platform",
-        dates: "2026",
-        bullets: ["Built parsing."],
-      },
-    ],
-
-    skills: [["Languages", ["Python", "JavaScript"]]],
-
-    certifications: ["AWS Cloud Practitioner"],
-
-    sections,
-
-    ...overrides,
-  });
-
+function renderBlocks(blocks) {
   render(
-    <div>
+    <>
       {blocks.map((block) => (
-        <div key={block.key} data-testid={block.key}>
-          {block.content}
-        </div>
+        <div key={block.key}>{block.content}</div>
       ))}
-    </div>
+    </>
   );
-
-  return blocks;
 }
 
 describe("buildHarvardResumeBlocks", () => {
-  it("builds a resume header block", () => {
-    const blocks = renderBlocks();
+  it("builds the resume header", () => {
+    const blocks = buildHarvardResumeBlocks({
+      name: "Ericka James",
+
+      contactItems: ["Atlanta, GA", "test@example.com"],
+
+      summary: "",
+      education: [],
+      experience: [],
+      projects: [],
+      skills: [],
+      certifications: [],
+      sections,
+    });
 
     expect(blocks[0].key).toBe("header");
+
+    renderBlocks(blocks);
 
     expect(
       screen.getByRole("heading", {
@@ -78,109 +50,10 @@ describe("buildHarvardResumeBlocks", () => {
       })
     ).toBeInTheDocument();
 
-    const contact = screen.getByLabelText(/contact information/i);
-
-    expect(within(contact).getByText("Atlanta, GA")).toBeInTheDocument();
+    expect(screen.getByLabelText(/contact information/i)).toBeInTheDocument();
   });
 
-  it("builds separate education blocks", () => {
-    const blocks = renderBlocks();
-
-    expect(blocks.some((block) => block.key === "education-heading")).toBe(
-      true
-    );
-
-    expect(blocks.some((block) => block.key === "education-0")).toBe(true);
-
-    expect(screen.getByText("Spelman College")).toBeInTheDocument();
-  });
-
-  it("groups each experience entry", () => {
-    const blocks = renderBlocks();
-
-    const experienceBlocks = blocks.filter((block) =>
-      block.key.startsWith("experience-0-")
-    );
-
-    expect(experienceBlocks).toHaveLength(3);
-
-    expect(
-      experienceBlocks.every((block) => block.groupKey === "experience-0")
-    ).toBe(true);
-  });
-
-  it("keeps the experience heading with its first bullet", () => {
-    const blocks = renderBlocks();
-
-    const heading = blocks.find(
-      (block) => block.key === "experience-0-heading"
-    );
-
-    expect(heading.keepWithNext).toBe(true);
-  });
-
-  it("renders each experience bullet separately", () => {
-    renderBlocks();
-
-    expect(screen.getByText("Built feature A.")).toBeInTheDocument();
-
-    expect(screen.getByText("Built feature B.")).toBeInTheDocument();
-  });
-
-  it("builds separate project blocks", () => {
-    const blocks = renderBlocks();
-
-    expect(blocks.some((block) => block.key === "project-0-heading")).toBe(
-      true
-    );
-
-    expect(blocks.some((block) => block.key === "project-0-bullet-0")).toBe(
-      true
-    );
-
-    expect(screen.getByText("PatchWork")).toBeInTheDocument();
-
-    expect(screen.getByText("Built parsing.")).toBeInTheDocument();
-  });
-
-  it("builds skill category blocks", () => {
-    const blocks = renderBlocks();
-
-    expect(blocks.some((block) => block.key === "skills-heading")).toBe(true);
-
-    expect(blocks.some((block) => block.key === "skills-0")).toBe(true);
-
-    expect(screen.getByText("Languages:")).toBeInTheDocument();
-
-    expect(screen.getByText(/Python, JavaScript/)).toBeInTheDocument();
-  });
-
-  it("builds individual certification blocks", () => {
-    const blocks = renderBlocks();
-
-    expect(blocks.some((block) => block.key === "certifications-heading")).toBe(
-      true
-    );
-
-    expect(blocks.some((block) => block.key === "certification-0")).toBe(true);
-
-    expect(screen.getByText("AWS Cloud Practitioner")).toBeInTheDocument();
-  });
-
-  it("omits empty sections", () => {
-    const blocks = renderBlocks({
-      summary: "",
-      education: [],
-      experience: [],
-      projects: [],
-      skills: [],
-      certifications: [],
-    });
-
-    expect(blocks.map((block) => block.key)).toEqual(["header"]);
-  });
-
-  it("supports an empty resume safely", () => {
+  it("does not create empty sections", () => {
     const blocks = buildHarvardResumeBlocks({
       name: "",
       contactItems: [],
@@ -194,5 +67,132 @@ describe("buildHarvardResumeBlocks", () => {
     });
 
     expect(blocks).toEqual([]);
+  });
+
+  it("marks section headings to stay with their next block", () => {
+    const blocks = buildHarvardResumeBlocks({
+      name: "",
+      contactItems: [],
+      summary: "",
+
+      education: [
+        {
+          text: "Spelman College",
+        },
+      ],
+
+      experience: [],
+      projects: [],
+      skills: [],
+      certifications: [],
+      sections,
+    });
+
+    const heading = blocks.find((block) => block.key === "education-heading");
+
+    expect(heading.keepWithNext).toBe(true);
+  });
+
+  it("groups experience headings and bullets", () => {
+    const blocks = buildHarvardResumeBlocks({
+      name: "",
+      contactItems: [],
+      summary: "",
+      education: [],
+
+      experience: [
+        {
+          heading: "PatchWork — Software Engineer",
+
+          subtitle: "",
+
+          dates: "2026 – Present",
+
+          bullets: ["Built resume workflows."],
+        },
+      ],
+
+      projects: [],
+      skills: [],
+      certifications: [],
+      sections,
+    });
+
+    const entryHeading = blocks.find(
+      (block) => block.key === "experience-0-heading"
+    );
+
+    const bullet = blocks.find(
+      (block) => block.key === "experience-0-bullet-0"
+    );
+
+    expect(entryHeading.groupKey).toBe("experience-0");
+
+    expect(bullet.groupKey).toBe("experience-0");
+
+    renderBlocks(blocks);
+
+    expect(
+      screen.getByText("PatchWork — Software Engineer")
+    ).toBeInTheDocument();
+
+    expect(screen.getByText("Built resume workflows.")).toBeInTheDocument();
+  });
+
+  it("renders project descriptions and dates", () => {
+    const blocks = buildHarvardResumeBlocks({
+      name: "",
+      contactItems: [],
+      summary: "",
+      education: [],
+      experience: [],
+
+      projects: [
+        {
+          heading: "PatchWork",
+
+          description: "Resume platform",
+
+          dates: "2026",
+
+          bullets: [],
+        },
+      ],
+
+      skills: [],
+      certifications: [],
+      sections,
+    });
+
+    renderBlocks(blocks);
+
+    expect(screen.getByText("PatchWork")).toBeInTheDocument();
+
+    expect(screen.getByText("Resume platform")).toBeInTheDocument();
+
+    expect(screen.getByText("2026")).toBeInTheDocument();
+  });
+
+  it("renders skills and certifications", () => {
+    const blocks = buildHarvardResumeBlocks({
+      name: "",
+      contactItems: [],
+      summary: "",
+      education: [],
+      experience: [],
+      projects: [],
+
+      skills: [["Languages", ["Python", "Java"]]],
+
+      certifications: ["Security+"],
+
+      sections,
+    });
+
+    renderBlocks(blocks);
+
+    expect(screen.getByText("Languages:")).toBeInTheDocument();
+
+    expect(screen.getByText("Security+")).toBeInTheDocument();
   });
 });

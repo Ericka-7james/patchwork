@@ -1,54 +1,78 @@
-export const FIT_LEVELS = ["normal", "compact", "tight"];
-
-export const DENSITY_NORMAL = "normal";
-
-export const DENSITY_BALANCED = "balanced";
-
-export const DENSITY_ROOMY = "roomy";
-
-export const MIN_SKILL_CATEGORIES = 3;
-
-export const MIN_PROJECTS = 1;
-
-export const MIN_EXPERIENCE_BULLETS_PER_ENTRY = 3;
-
-export const SECOND_PAGE_AUTO_TIGHTEN_RATIO = 0.25;
-
-export const SECOND_PAGE_MIN_FILL_RATIO = 0.5;
-
-export const ROOMY_FILL_RATIO = 0.6;
-
+/** Shared immutable empty object used for safe default values. */
 export const EMPTY_OBJECT = Object.freeze({});
 
+/** Shared immutable empty array used for safe default values. */
 export const EMPTY_ARRAY = Object.freeze([]);
 
+/**
+ * Matches abbreviated and full English month names.
+ *
+ * Used as a building block for detecting resume date ranges that appear at the
+ * end of headings.
+ */
 const MONTH_PATTERN =
   "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|" +
   "May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|" +
   "Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
 
+/** Matches a four-digit year with an optional month prefix. */
 const DATE_VALUE_PATTERN = `(?:${MONTH_PATTERN}\\s+)?\\d{4}`;
 
+/**
+ * Matches a trailing resume date range.
+ *
+ * Supported separators include hyphens, en dashes, em dashes, and "to".
+ * The ending value may also be "Present" or "Current".
+ */
 const DATE_RANGE_PATTERN = new RegExp(
   `\\s+(${DATE_VALUE_PATTERN}\\s*(?:–|-|—|to)\\s*` +
     `(?:Present|Current|${DATE_VALUE_PATTERN}))\\s*$`,
   "i"
 );
 
+/**
+ * Checks whether a value contains usable text.
+ *
+ * @param {*} value Value to inspect.
+ * @return {boolean} Whether the value is a non-empty string.
+ */
 export function hasText(value) {
   return typeof value === "string" && value.trim().length > 0;
 }
 
+/**
+ * Converts a possible text value into a trimmed string.
+ *
+ * @param {*} value Value to clean.
+ * @return {string} Trimmed text or an empty string.
+ */
 export function cleanText(value) {
   return hasText(value) ? value.trim() : "";
 }
 
+/**
+ * Removes invalid entries from a text array and trims the remaining values.
+ *
+ * @param {*} values Possible array of text values.
+ * @return {string[]} Cleaned text values.
+ */
 export function cleanTextArray(values) {
-  return Array.isArray(values)
-    ? values.filter(hasText).map((value) => value.trim())
-    : [];
+  if (!Array.isArray(values)) {
+    return [];
+  }
+
+  return values.filter(hasText).map((value) => value.trim());
 }
 
+/**
+ * Separates a trailing date range from a resume heading.
+ *
+ * For example, "PatchWork — Engineer Jul 2026 – Present" becomes a heading of
+ * "PatchWork — Engineer" and dates of "Jul 2026 – Present".
+ *
+ * @param {*} value Heading value to parse.
+ * @return {{heading: string, dates: string}} Parsed heading and date range.
+ */
 export function splitHeadingDates(value) {
   const heading = cleanText(value);
 
@@ -68,16 +92,21 @@ export function splitHeadingDates(value) {
     };
   }
 
-  const dates = match[1].trim();
-
-  const cleanedHeading = heading.slice(0, match.index).trim();
-
   return {
-    heading: cleanedHeading,
-    dates,
+    heading: heading.slice(0, match.index).trim(),
+    dates: match[1].trim(),
   };
 }
 
+/**
+ * Builds the ordered contact values displayed in the resume header.
+ *
+ * Empty or unsupported values are ignored. Additional contact values supplied
+ * through `other` are appended after the standard fields.
+ *
+ * @param {*} contact Candidate contact data.
+ * @return {string[]} Formatted contact values in display order.
+ */
 export function getContactItems(contact) {
   if (!contact || typeof contact !== "object" || Array.isArray(contact)) {
     return [];
@@ -91,13 +120,21 @@ export function getContactItems(contact) {
     contact.github,
     contact.website,
     contact.portfolio,
-
     ...(Array.isArray(contact.other) ? contact.other : []),
   ]
     .filter(hasText)
     .map((item) => item.trim());
 }
 
+/**
+ * Converts supported education data into the Harvard resume format.
+ *
+ * String entries are preserved as text. Object entries support several common
+ * field names so both current and legacy parsed resume structures can be used.
+ *
+ * @param {*} education Raw education data.
+ * @return {Array<{text: string}>} Normalized education entries.
+ */
 export function normalizeEducation(education) {
   if (!Array.isArray(education)) {
     return [];
@@ -127,6 +164,15 @@ export function normalizeEducation(education) {
     .filter(Boolean);
 }
 
+/**
+ * Converts supported experience data into the Harvard resume format.
+ *
+ * Supports heading-based entries as well as legacy company, employer, role,
+ * title, position, date, duration, bullets, and details fields.
+ *
+ * @param {*} experience Raw experience data.
+ * @return {Array<Object>} Normalized experience entries.
+ */
 export function normalizeExperience(experience) {
   if (!Array.isArray(experience)) {
     return [];
@@ -138,15 +184,17 @@ export function normalizeExperience(experience) {
       if (typeof item === "string") {
         const parsed = splitHeadingDates(item);
 
-        return parsed.heading
-          ? {
-              heading: parsed.heading,
-              subtitle: "",
-              dates: parsed.dates,
-              bullets: [],
-              hidden: false,
-            }
-          : null;
+        if (!parsed.heading) {
+          return null;
+        }
+
+        return {
+          heading: parsed.heading,
+          subtitle: "",
+          dates: parsed.dates,
+          bullets: [],
+          hidden: false,
+        };
       }
 
       const explicitHeading = cleanText(item.heading);
@@ -178,13 +226,13 @@ export function normalizeExperience(experience) {
       const bullets =
         directBullets.length > 0 ? directBullets : cleanTextArray(item.details);
 
-      if (!heading && !role && !dates && bullets.length === 0) {
+      if (!heading && !dates && bullets.length === 0) {
         return null;
       }
 
       return {
         heading,
-        subtitle: explicitHeading ? "" : role,
+        subtitle: "",
         dates,
         bullets,
         hidden: item.hidden === true,
@@ -193,6 +241,16 @@ export function normalizeExperience(experience) {
     .filter(Boolean);
 }
 
+/**
+ * Converts supported project data into the Harvard resume format.
+ *
+ * Project objects may use current or legacy heading, description, date, and
+ * bullet field names. Projects without an explicit name receive a generated
+ * fallback heading.
+ *
+ * @param {*} projects Raw project data.
+ * @return {Array<Object>} Normalized project entries.
+ */
 export function normalizeProjects(projects) {
   if (!Array.isArray(projects)) {
     return [];
@@ -204,14 +262,16 @@ export function normalizeProjects(projects) {
       if (typeof item === "string") {
         const parsed = splitHeadingDates(item);
 
-        return parsed.heading
-          ? {
-              heading: parsed.heading,
-              description: "",
-              dates: parsed.dates,
-              bullets: [],
-            }
-          : null;
+        if (!parsed.heading) {
+          return null;
+        }
+
+        return {
+          heading: parsed.heading,
+          description: "",
+          dates: parsed.dates,
+          bullets: [],
+        };
       }
 
       const rawHeading =
@@ -250,6 +310,15 @@ export function normalizeProjects(projects) {
     .filter(Boolean);
 }
 
+/**
+ * Converts a skills object into ordered category and value pairs.
+ *
+ * Empty categories, non-array values, and categories without usable skill
+ * values are ignored.
+ *
+ * @param {*} skills Raw skills object.
+ * @return {Array<[string, string[]]>} Normalized skill entries.
+ */
 export function normalizeSkillEntries(skills) {
   if (!skills || typeof skills !== "object" || Array.isArray(skills)) {
     return [];
@@ -270,241 +339,4 @@ export function normalizeSkillEntries(skills) {
       return [category.trim(), cleanValues];
     })
     .filter(Boolean);
-}
-
-export function getMinimumExperienceLimits(experience) {
-  return experience.map((item) =>
-    Math.min(item.bullets.length, MIN_EXPERIENCE_BULLETS_PER_ENTRY)
-  );
-}
-
-export function getExperienceStartYear(item) {
-  const source = `${item?.dates ?? ""} ${item?.heading ?? ""}`;
-
-  const years = source.match(/\b(?:19|20)\d{2}\b/g);
-
-  if (!years || years.length === 0) {
-    return Number.POSITIVE_INFINITY;
-  }
-
-  return Number.parseInt(years[0], 10);
-}
-
-export function getOldestVisibleExperienceIndex(
-  experience,
-  hiddenExperienceIndexes = []
-) {
-  const hidden = new Set(hiddenExperienceIndexes);
-
-  const visibleIndexes = experience
-    .map((_, index) => index)
-    .filter((index) => !hidden.has(index));
-
-  if (visibleIndexes.length <= 1) {
-    return -1;
-  }
-
-  return visibleIndexes.reduce((oldestIndex, currentIndex) => {
-    if (oldestIndex === -1) {
-      return currentIndex;
-    }
-
-    const oldestYear = getExperienceStartYear(experience[oldestIndex]);
-
-    const currentYear = getExperienceStartYear(experience[currentIndex]);
-
-    if (currentYear < oldestYear) {
-      return currentIndex;
-    }
-
-    if (currentYear === oldestYear && currentIndex > oldestIndex) {
-      return currentIndex;
-    }
-
-    return oldestIndex;
-  }, -1);
-}
-
-export function getTargetDensity(fillRatio) {
-  if (fillRatio >= ROOMY_FILL_RATIO) {
-    return DENSITY_ROOMY;
-  }
-
-  if (fillRatio >= SECOND_PAGE_MIN_FILL_RATIO) {
-    return DENSITY_BALANCED;
-  }
-
-  return DENSITY_NORMAL;
-}
-
-export function createInitialFitState({
-  skillCategoryCount,
-  projectCount,
-  experienceBulletLimits,
-}) {
-  return {
-    fitLevelIndex: 0,
-
-    skillCategoryLimit: skillCategoryCount,
-
-    projectLimit: projectCount,
-
-    experienceBulletLimits,
-
-    hiddenExperienceIndexes: [],
-
-    density: DENSITY_NORMAL,
-
-    densityAttempted: false,
-
-    autoFitReason: "",
-
-    pageKeys: [],
-
-    settled: false,
-  };
-}
-
-export function packBlocks(blocks, heights, availableHeight) {
-  const pages = [];
-
-  const pageUsedHeights = [];
-
-  let currentPage = [];
-
-  let usedHeight = 0;
-
-  let hasOversizedBlock = false;
-
-  function finishPage() {
-    if (currentPage.length === 0) {
-      return;
-    }
-
-    pages.push(currentPage);
-
-    pageUsedHeights.push(usedHeight);
-
-    currentPage = [];
-
-    usedHeight = 0;
-  }
-
-  function getBlockHeight(block) {
-    return heights.get(block.key) ?? 0;
-  }
-
-  function getKeepTogetherHeight(startIndex) {
-    let totalHeight = 0;
-
-    let index = startIndex;
-
-    while (index < blocks.length) {
-      const block = blocks[index];
-
-      totalHeight += getBlockHeight(block);
-
-      if (!block.keepWithNext) {
-        break;
-      }
-
-      index += 1;
-    }
-
-    return totalHeight;
-  }
-
-  function getGroupEndIndex(startIndex, groupKey) {
-    let endIndex = startIndex;
-
-    while (
-      endIndex + 1 < blocks.length &&
-      blocks[endIndex + 1].groupKey === groupKey
-    ) {
-      endIndex += 1;
-    }
-
-    return endIndex;
-  }
-
-  function getGroupHeight(startIndex, endIndex) {
-    let totalHeight = 0;
-
-    for (let index = startIndex; index <= endIndex; index += 1) {
-      totalHeight += getBlockHeight(blocks[index]);
-    }
-
-    return totalHeight;
-  }
-
-  let index = 0;
-
-  while (index < blocks.length) {
-    const block = blocks[index];
-
-    const blockHeight = getBlockHeight(block);
-
-    if (blockHeight > availableHeight) {
-      hasOversizedBlock = true;
-    }
-
-    if (block.groupKey) {
-      const groupEndIndex = getGroupEndIndex(index, block.groupKey);
-
-      const groupHeight = getGroupHeight(index, groupEndIndex);
-
-      const groupFitsOnPage = groupHeight <= availableHeight;
-
-      if (
-        groupFitsOnPage &&
-        currentPage.length > 0 &&
-        usedHeight + groupHeight > availableHeight
-      ) {
-        finishPage();
-      }
-
-      if (groupFitsOnPage) {
-        for (
-          let groupIndex = index;
-          groupIndex <= groupEndIndex;
-          groupIndex += 1
-        ) {
-          const groupBlock = blocks[groupIndex];
-
-          currentPage.push(groupBlock.key);
-
-          usedHeight += getBlockHeight(groupBlock);
-        }
-
-        index = groupEndIndex + 1;
-
-        continue;
-      }
-    }
-
-    const requiredHeight = block.keepWithNext
-      ? getKeepTogetherHeight(index)
-      : blockHeight;
-
-    if (
-      currentPage.length > 0 &&
-      usedHeight + requiredHeight > availableHeight
-    ) {
-      finishPage();
-    }
-
-    currentPage.push(block.key);
-
-    usedHeight += blockHeight;
-
-    index += 1;
-  }
-
-  finishPage();
-
-  return {
-    pages,
-    pageUsedHeights,
-    hasOversizedBlock,
-  };
 }
